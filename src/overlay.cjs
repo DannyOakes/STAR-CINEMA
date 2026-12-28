@@ -18,7 +18,7 @@ function fallbackPreviewBounds(referenceBounds) {
 
 function createOverlay() {
   const window = new BrowserWindow({
-    show:false, ...idleSize, title:'Star Big Title - Overlay',
+    show:false, ...idleSize, title:'STAR CINEMA - Overlay',
     transparent:true, frame:false, backgroundColor:'#00000000',
     focusable:false, skipTaskbar:true, hasShadow:false, resizable:false, movable:false,
     fullscreenable:false, minimizable:false, maximizable:false,
@@ -81,11 +81,11 @@ function createOverlay() {
     if (previewMode || !follow()) return
     if (!zooming) checking = setInterval(follow, 100)
     clearTimeout(timeout)
-    timeout = setTimeout(() => clear(true), 3000)
+    timeout = setTimeout(() => clear(true), 12000)
   }
   ipcMain.on('title-ready', ready)
 
-  function show(place, mode, zoomMs) {
+  function show(place, mode, zoomMs, hierarchy = null) {
     if (previewMode) return false
     clear()
     if (mode === 'off') return false
@@ -97,7 +97,7 @@ function createOverlay() {
       // A frozen game can outlast the ramp. The stream watchdog clears
       // the overlay on disconnect, and ready() starts the hold timer.
     }
-    sendTitle({ ...titleText(place, mode), zoomMs, zoomDurationMs:RAMP_MS, zoomFadeMs:FADE_MS })
+    sendTitle({ ...titleText(place, mode, hierarchy), zoomMs, zoomDurationMs:RAMP_MS, zoomFadeMs:FADE_MS })
     return true
   }
 
@@ -125,8 +125,9 @@ function createOverlay() {
       if (!fitGame(visibleGameRect())) resize(fallbackPreviewBounds(referenceBounds))
     }
     previewMode = mode
-    sendTitle({ title:mode === 'zh' ? '地点标题' : 'LOCATION TITLE',
-      subtitle:mode === 'both' ? '地点标题' : '', silent:true })
+    sendTitle({ title:mode === 'zh' ? '地点标题' : 'AREA 18',
+      subtitle:mode === 'zh' ? '' : 'ARCCORP | STANTON SYSTEM',
+      segments:mode === 'zh' ? [] : ['ARCCORP', 'STANTON SYSTEM'], silent:true })
   }
 
   function hide() {
@@ -151,8 +152,9 @@ function createOverlay() {
       if (zooming && pending) window.webContents.send('zoom-time',pending,ms)
       return zooming
     },
-    replay(place, mode) { replaying = show(place, mode) },
+    replay(place, mode, hierarchy = null) { replaying = show(place, mode, undefined, hierarchy) },
     hideAutomatic() { if (!replaying) hide() },
+    sendTelemetry: frame => send('telemetry-frame', frame),
     setTitleWidth: percent => send('title-width',percent),
     setVolume: volume => send('sound-volume',volume),
     previewSound: () => send('preview-sound'),

@@ -5,14 +5,47 @@ const EXIT_TIMEOUT_MS = 30000
 const EXIT_SPEED = 500
 const clean = value => (value || '').trim().replace(/\s+/g, ' ')
 const isSystem = id => /SolarSystem$/i.test(id)
+const isSystemName = name => /\bSYSTEM$/i.test(clean(name))
+const isSystemPlace = place => !!place && (isSystem(place.id || '') || isSystemName(place.display_name))
 const isGateway = place => /^RR_JP_/i.test(place.id) || /\bGateway$/i.test(clean(place.display_name))
 
-function titleText(place, language = 'both') {
+function resolveName(place, language = 'en') {
   const entry = Object.hasOwn(locations, place.id) ? locations[place.id] : null
   const primary = entry ? (language === 'zh' ? entry.zh : entry.en) : place.display_name
+  return { name: clean(primary).toUpperCase(), entry }
+}
+
+function buildSubtitleSegments(place, hierarchy, language = 'en') {
+  if (!Array.isArray(hierarchy) || hierarchy.length < 2) return []
+  const leafIndex = hierarchy.findLastIndex(p => p.id === place.id)
+  const ancestors = (leafIndex > 0 ? hierarchy.slice(0, leafIndex) : hierarchy.slice(0, -1))
+    .map(p => ({ id: p.id, name: resolveName(p, language).name }))
+    .filter(p => p.name)
+
+  // Identify any star-system entry (e.g. "STANTON SYSTEM") so we can strip redundant star names ("STANTON").
+  const systemNames = ancestors
+    .filter(p => isSystem(p.id || '') || isSystemName(p.name))
+    .map(p => p.name)
+
+  const filtered = ancestors.filter(p => {
+    if (isSystem(p.id || '') || isSystemName(p.name)) return true
+    const isRedundantStar = /Star$/i.test(p.id || '') ||
+      systemNames.some(sys => sys === p.name + ' SYSTEM' || sys.startsWith(p.name + ' '))
+    return !isRedundantStar
+  })
+
+  // Order from nearest parent up to star system (e.g. "ARCCORP | STANTON SYSTEM").
+  return filtered.reverse().map(p => p.name)
+}
+
+function titleText(place, language = 'en', hierarchy = null) {
+  const { name, entry } = resolveName(place, language)
+  const segments = buildSubtitleSegments(place, hierarchy, language)
+  const fallbackSubtitle = !segments.length && entry && language === 'both' ? clean(entry.zh) : ''
   return {
-    title: clean(primary).toUpperCase(),
-    subtitle: entry && language === 'both' ? clean(entry.zh) : '',
+    title: name,
+    subtitle: segments.length ? segments.join(' | ') : fallbackSubtitle,
+    segments,
     key: entry?.key ?? null,
   }
 }
@@ -28,6 +61,7 @@ class ArrivalDetector {
   }
 
   announce(place, now) {
+    if (isSystemPlace(place)) return
     if (this.coolingDown(place.id, now)) return
     this.recent.set(place.id, now)
     return place
@@ -127,4 +161,4 @@ class ArrivalDetector {
   }
 }
 
-module.exports = { ArrivalDetector, titleText }
+module.exports = { ArrivalDetector, titleText, buildSubtitleSegments, isSystemPlace }

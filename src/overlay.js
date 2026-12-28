@@ -2,105 +2,164 @@ const container = document.querySelector('#titles')
 const title = document.querySelector('#title')
 const subtitle = document.querySelector('#subtitle')
 const arrival = document.querySelector('#arrival')
-let active
-const originalWidth = 85
-let titleWidth = originalWidth
 
-// One preloaded voice for both settings preview and location changes.
+// Rogue One timing constants (matching PDF specification)
+const PRE_DELAY_MS = 3000
+const CHAR_DELAY_MS = 75
+const TITLE_TO_SUBTITLE_MS = 650
+const SEGMENT_GAP_MS = 550
+const DISPLAY_TOTAL_MS = 12000
+const FADE_OUT_MS = 1400
+
+let active = null
+let masterVolume = 0.35
+let audioCtx = null
+
 arrival.volume = 0
 window.titles.onVolume(volume => {
-  arrival.volume = volume
-  if (!volume) arrival.pause()
+  masterVolume = Math.max(0, Math.min(1, Number(volume) || 0))
+  arrival.volume = masterVolume
+  if (!masterVolume) arrival.pause()
 })
-function playSound() {
-  if (!arrival.volume) return
-  arrival.currentTime = 0
-  arrival.play().catch(error => {
-    if (error.name !== 'AbortError') console.warn('Unable to play arrival sound', error.name)
+
+function playDigitalTick() {
+  if (!masterVolume) return
+  try {
+    const AudioContextCtor = window.AudioContext || window.webkitAudioContext
+    if (!AudioContextCtor) return
+    if (!audioCtx) audioCtx = new AudioContextCtor()
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {})
+
+    const now = audioCtx.currentTime
+    const osc = audioCtx.createOscillator()
+    const gain = audioCtx.createGain()
+
+    // Subtle low-volume sci-fi terminal tick (~1040-1120 Hz, 20 ms)
+    osc.type = 'triangle'
+    osc.frequency.setValueAtTime(1040, now)
+    osc.frequency.exponentialRampToValueAtTime(1120, now + 0.02)
+
+    const peak = 0.08 * masterVolume
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.linearRampToValueAtTime(peak, now + 0.003)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.02)
+
+    osc.connect(gain)
+    gain.connect(audioCtx.destination)
+    osc.start(now)
+    osc.stop(now + 0.022)
+  } catch {
+    // Audio playback unavailable in headless test environments
+  }
+}
+
+window.titles.onPreview(() => playDigitalTick())
+
+function sleep(ms, token) {
+  return new Promise(resolve => {
+    const timer = setTimeout(() => resolve(active === token), ms)
+    token.timers.push(timer)
   })
 }
-window.titles.onPreview(playSound)
 
-const initialZoomScale = .01523
-window.titles.onZoomTime((id,ms) => {
-  if (active?.id !== id || !active.zoomMs) return
-  active.updated = performance.now()
-  active.zoomMs = ms
-})
-function animate(value) {
-  if (value !== active) return
-  if (value.zoomMs > 0) {
-    // Bridge one 20 Hz sample and reserve the last millisecond for the
-    // confirmed exit, which also triggers sound.
-    const elapsed = Math.min(performance.now()-value.updated,50)
-    const remaining = Math.max(1,value.zoomMs-elapsed)
-    const progress = Math.max(value.zoomProgress,1 - remaining / value.zoomDurationMs)
-    value.zoomProgress = progress
-    // Fit the small starting and halfway sizes with zero slope at both ends.
-    const eased = progress ** 7 * (8 - 7 * progress)
-    const scale = initialZoomScale + (1 - initialZoomScale) * eased
-    const fade = Math.min(1,progress * value.zoomDurationMs / value.zoomFadeMs)
-    container.style.transform = 'scale('+scale+')'
-    container.style.opacity = fade * fade * (3 - 2*fade)
-    requestAnimationFrame(() => animate(value))
-    return
-  }
-  present(value)
+function clearTimers(token) {
+  if (!token?.timers) return
+  for (const timer of token.timers) clearTimeout(timer)
+  token.timers.length = 0
 }
 
-function present(value) {
-  container.style.transform = ''
-  container.style.opacity = ''
-  if (!value.silent) playSound()
-  window.titles.ready(value.id)
-}
-
-function fit(element, maxWidth, maxHeight) {
-  if (!element.textContent) return
-  element.style.fontSize = '100px'
-  const scale = Math.min(maxWidth / element.offsetWidth, maxHeight / element.offsetHeight)
-  const size = 100 * scale
-  element.style.fontSize = size + 'px'
-  // Variable font metrics at small sizes can be wider than the 100px estimate.
-  const width = element.getBoundingClientRect().width
-  if (width > maxWidth) element.style.fontSize = (size * maxWidth / width) + 'px'
-}
-
-function layout() {
-  if (container.hidden) return
-  const ratio = titleWidth / originalWidth
-  fit(title, innerWidth * titleWidth / 100, innerHeight * .35 * ratio)
-  fit(subtitle, innerWidth * .78 * ratio, innerHeight * .055 * ratio)
-  subtitle.style.marginTop = (1.85 * ratio) + 'vh'
-}
-
-window.addEventListener('resize', layout)
-window.titles.onTitleWidth(percent => {
-  titleWidth = percent
-  layout()
-})
-window.titles.onClear(finishSound => {
+function resetView(finishSound = false) {
+  if (active) clearTimers(active)
   active = null
   container.hidden = true
-  container.style.transform = ''
+  container.classList?.remove('fading')
   container.style.opacity = ''
+  title.textContent = ''
+  subtitle.textContent = ''
   if (!finishSound) arrival.pause()
+}
+
+window.titles.onClear(finishSound => resetView(finishSound))
+
+// Kept for settings slider compatibility; scales base Rogue One font size proportionally.
+window.titles.onTitleWidth(percent => {
+  const scale = Math.max(0.4, Math.min(1.5, Number(percent) / 85))
+  title.style.fontSize = (72 * scale) + 'pt'
+  subtitle.style.fontSize = (24 * scale) + 'pt'
 })
-window.titles.listen(async message => {
-  const value = active = { ...message }
-  if (value.silent) arrival.pause()
-  if (value.zoomMs !== undefined) {
-    value.updated = performance.now()
-    value.zoomProgress = 0
+
+// Legacy zoom hook preserved as a no-op so QuantumZoom stays non-breaking if toggled.
+window.titles.onZoomTime(() => {})
+
+async function typeText(element, text, token, silent, prefix = '') {
+  let rendered = prefix
+  for (const ch of text) {
+    if (active !== token) return false
+    rendered += ch
+    element.textContent = rendered
+    if (!silent && ch.trim()) playDigitalTick()
+    const ok = await sleep(CHAR_DELAY_MS, token)
+    if (!ok) return false
   }
-  container.hidden = false
-  container.style.visibility = 'hidden'
-  title.textContent = value.title
-  subtitle.textContent = value.subtitle
+  return true
+}
+
+window.titles.listen(async message => {
+  if (active) clearTimers(active)
+  const token = active = { ...message, timers: [] }
+  if (token.silent) arrival.pause()
+
+  container.classList?.remove('fading')
+  container.style.opacity = '1'
+  title.textContent = ''
+  subtitle.textContent = ''
+
   await document.fonts.ready
-  if (active !== value) return
-  layout()
-  container.style.visibility = 'visible'
-  if (value.zoomMs !== undefined) animate(value)
-  else present(value)
+  if (active !== token) return
+
+  // Instant display for OBS/settings preview mode
+  if (token.silent) {
+    container.hidden = false
+    title.textContent = token.title || ''
+    subtitle.textContent = token.subtitle || ''
+    window.titles.ready(token.id)
+    return
+  }
+
+  // 1. 3-second silent pre-delay before text appears
+  const startedAt = Date.now()
+  if (!(await sleep(PRE_DELAY_MS, token))) return
+
+  container.hidden = false
+  window.titles.ready(token.id)
+
+  // 2. Typewriter reveal for main title
+  if (!(await typeText(title, token.title || '', token, false))) return
+
+  // 3. Staggered reveal for subtitle segments separated by " | "
+  const segments = Array.isArray(token.segments) && token.segments.length
+    ? token.segments
+    : (token.subtitle ? token.subtitle.split(' | ') : [])
+
+  if (segments.length) {
+    if (!(await sleep(TITLE_TO_SUBTITLE_MS, token))) return
+    let current = ''
+    for (let i = 0; i < segments.length; i++) {
+      if (i > 0) {
+        if (!(await sleep(SEGMENT_GAP_MS, token))) return
+        current += ' | '
+        subtitle.textContent = current
+      }
+      if (!(await typeText(subtitle, segments[i], token, false, current))) return
+      current += segments[i]
+    }
+  }
+
+  // 4. Hold until total cycle minus fade-out, then fade smoothly
+  const elapsedVisible = Date.now() - startedAt - PRE_DELAY_MS
+  const remainingHold = Math.max(1500, DISPLAY_TOTAL_MS - FADE_OUT_MS - elapsedVisible)
+  if (!(await sleep(remainingHold, token))) return
+
+  container.classList?.add('fading')
+  container.style.opacity = '0'
 })

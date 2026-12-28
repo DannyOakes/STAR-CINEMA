@@ -29,6 +29,7 @@
 !/src/replay-key.cjs
 !/src/stream.cjs
 !/src/telemetry.cjs
+!/src/telemetry-bus.cjs
 !/src/titles.cjs
 !/src/quantum-zoom.cjs
 !/src/overlay.cjs
@@ -63,3 +64,4 @@
 !/tests/passphrase.test.cjs
 !/tests/preferences.test.cjs
 !/tests/titles.test.cjs
+!/tests/rogue-one.test.cjs

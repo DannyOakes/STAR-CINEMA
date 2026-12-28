@@ -8,8 +8,9 @@ const { ArrivalDetector } = require('./titles.cjs')
 const { QuantumZoom } = require('./quantum-zoom.cjs')
 const { createOverlay } = require('./overlay.cjs')
 const { watchReplayKey } = require('./replay-key.cjs')
+const { TelemetryBus } = require('./telemetry-bus.cjs')
 
-const product = 'Star Big Title'
+const product = 'STAR CINEMA'
 const issuesUrl = 'https://github.com/GrakePch/star-big-title/issues'
 app.setName(product)
 if (!app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) {
@@ -17,8 +18,9 @@ if (!app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) {
 }
 const icon = path.join(__dirname,'settings','app.ico')
 let win, tray, overlay, prefs, cache, quitting = false
-let unsubscribe, stopKey, detector, zoom, lastPlace, generation = 0
+let unsubscribe, stopKey, detector, zoom, lastPlace, lastHierarchy, generation = 0
 let phase = 'idle', error = '', trayLabel
+const telemetryBus = new TelemetryBus()
 
 function show() {
   if (!win || win.isDestroyed()) return
@@ -56,7 +58,8 @@ function refresh() {
 
 function clearFlight() {
   stopKey?.()
-  stopKey = lastPlace = detector = zoom = null
+  stopKey = lastPlace = lastHierarchy = detector = zoom = null
+  telemetryBus.reset()
   overlay?.hide()
 }
 
@@ -76,7 +79,7 @@ function blockAutomaticTitle(sample) {
 }
 
 function repeat() {
-  if (lastPlace) overlay.replay(lastPlace, prefs.value.mode)
+  if (lastPlace) overlay.replay(lastPlace, prefs.value.mode, lastHierarchy)
 }
 
 async function connect(input) {
@@ -116,14 +119,23 @@ async function connect(input) {
         refresh()
       }
       const now = performance.now()
+      telemetryBus.publish(sample, first)
+      overlay.sendTelemetry(sample)
       const previewing = overlay.previewing
       const place = detector.next(sample, now, !previewing)
       // Menus and loading screens can temporarily omit the location.
-      lastPlace = detector.replayPlace(sample.hierarchy) ?? lastPlace
+      const nextReplay = detector.replayPlace(sample.hierarchy)
+      if (nextReplay) {
+        lastPlace = nextReplay
+        lastHierarchy = sample.hierarchy
+      }
       if (previewing) return
       if (zoom.update(sample,place,detector,prefs.value,now)) return
       if (blockAutomaticTitle(sample)) overlay.hideAutomatic()
-      else if (place) overlay.show(place, prefs.value.mode)
+      else if (place) {
+        telemetryBus.publishArrival(place, sample.hierarchy)
+        overlay.show(place, prefs.value.mode, undefined, sample.hierarchy)
+      }
     },
   })
 }
@@ -218,7 +230,7 @@ else {
     tray?.destroy()
   })
   app.whenReady().then(() => {
-    app.setAppUserModelId('StarBigTitle.Desktop')
+    app.setAppUserModelId('StarCinema.Desktop')
     create()
   })
 }
