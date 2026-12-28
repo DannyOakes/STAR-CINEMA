@@ -1,11 +1,20 @@
 * { margin: 0; padding: 0; box-sizing: border-box; pointer-events: none; user-select: none; }
 
+:root {
+  --rogue-text: rgb(200, 200, 200);
+  --rogue-dim: rgba(200, 200, 200, 0.52);
+  --rogue-line: rgba(200, 200, 200, 0.22);
+  --rogue-cyan: #7dd3fc;
+  --rogue-amber: #e2a44b;
+  --rogue-red: #ef6461;
+}
+
 body {
   width: 100vw;
   height: 100vh;
   overflow: hidden;
   background: transparent;
-  color: rgb(200, 200, 200);
+  color: var(--rogue-text);
   font-family: "Bahnschrift Light Condensed", "Bahnschrift", "Segoe UI Light", sans-serif;
   font-weight: 300;
   font-stretch: condensed;
@@ -55,3 +64,285 @@ body {
   inset: 0;
   pointer-events: none;
 }
+
+/* ============================================================
+   FLIGHT SYSTEMS HUD WIDGETS (Minimalist Rogue One Style)
+   ============================================================ */
+#flight-hud {
+  position: fixed;
+  inset: 0;
+  text-transform: uppercase;
+  color: var(--rogue-text);
+}
+
+.hud-section-title {
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: var(--rogue-dim);
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--rogue-line);
+  margin-bottom: 8px;
+}
+
+.hud-heading {
+  position: fixed;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.hud-heading-val {
+  font-size: 22px;
+  letter-spacing: 0.14em;
+  padding: 2px 12px;
+  border-bottom: 1px solid var(--rogue-line);
+}
+
+.hud-heading-sub {
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: var(--rogue-dim);
+}
+
+/* Top-left: Power Systems */
+.hud-power-panel {
+  position: fixed;
+  top: 28px;
+  left: 36px;
+  width: 214px;
+}
+
+.hud-power-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.hud-power-cell {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 8px;
+  border-left: 2px solid var(--rogue-line);
+  border-bottom: 1px solid rgba(200, 200, 200, 0.12);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+
+.hud-power-cell.state-on {
+  border-left-color: var(--rogue-text);
+  color: var(--rogue-text);
+}
+
+.hud-power-cell.state-off {
+  border-left-color: rgba(200, 200, 200, 0.18);
+  color: rgba(200, 200, 200, 0.36);
+}
+
+.hud-power-cell.state-warn {
+  border-left-color: var(--rogue-amber);
+  color: var(--rogue-amber);
+}
+
+.hud-power-cell.state-fault {
+  border-left-color: var(--rogue-red);
+  color: var(--rogue-red);
+}
+
+.pwr-state {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+}
+
+/* Top-right: Ship + Shields */
+.hud-shields-panel {
+  position: fixed;
+  top: 28px;
+  right: 48px;
+  width: 196px;
+  text-align: center;
+}
+
+.hud-shield-viz {
+  position: relative;
+  width: 176px;
+  height: 176px;
+  margin: 0 auto;
+}
+
+.hud-shield-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.shield-track {
+  fill: none;
+  stroke: rgba(200, 200, 200, 0.12);
+  stroke-width: 2;
+  stroke-dasharray: 3 4;
+}
+
+.shield-arc {
+  fill: none;
+  stroke-width: 5.5;
+  stroke-linecap: butt;
+  transition: stroke 0.25s ease, opacity 0.25s ease;
+}
+
+.shield-arc.shield-ok { stroke: var(--rogue-cyan); }
+.shield-arc.shield-warn { stroke: var(--rogue-amber); }
+.shield-arc.shield-crit { stroke: var(--rogue-red); }
+.shield-arc.shield-down { stroke: rgba(200, 200, 200, 0.15); stroke-dasharray: 4 4; }
+
+.ship-silhouette path {
+  fill: rgba(200, 200, 200, 0.14);
+  stroke: var(--rogue-text);
+  stroke-width: 1.4;
+  transition: stroke 0.25s ease, fill 0.25s ease;
+}
+
+.ship-silhouette .ship-canopy {
+  fill: rgba(200, 200, 200, 0.35);
+  stroke: none;
+}
+
+.ship-silhouette.hull-warn path {
+  stroke: var(--rogue-amber);
+  fill: rgba(226, 164, 75, 0.18);
+}
+
+.ship-silhouette.hull-crit path {
+  stroke: var(--rogue-red);
+  fill: rgba(239, 100, 97, 0.22);
+}
+
+.shield-face-tag {
+  position: absolute;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--rogue-text);
+}
+
+.face-front { top: 2px; left: 50%; transform: translateX(-50%); }
+.face-back { bottom: 2px; left: 50%; transform: translateX(-50%); }
+.face-left { left: -4px; top: 50%; transform: translateY(-50%); }
+.face-right { right: -4px; top: 50%; transform: translateY(-50%); }
+
+.hud-shield-stats {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--rogue-line);
+}
+
+.hud-mini-stat {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.hud-mini-val {
+  font-size: 18px;
+  letter-spacing: 0.08em;
+}
+
+/* Bottom-right: Flight Readout */
+.hud-right-stack {
+  position: fixed;
+  right: 48px;
+  bottom: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.hud-metrics {
+  display: flex;
+  gap: 22px;
+  text-align: right;
+}
+
+.hud-metric-label {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: var(--rogue-dim);
+}
+
+.hud-metric-val {
+  font-size: 28px;
+  letter-spacing: 0.06em;
+  line-height: 1.05;
+}
+
+.hud-metric-unit {
+  font-size: 12px;
+  color: var(--rogue-dim);
+  margin-left: 3px;
+}
+
+.val-warn { color: var(--rogue-amber); }
+.val-crit { color: var(--rogue-red); }
+
+.hud-flags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.hud-flag {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  padding: 2px 7px;
+  border: 1px solid var(--rogue-line);
+  color: var(--rogue-dim);
+}
+
+.hud-flag.active {
+  border-color: rgba(200, 200, 200, 0.72);
+  color: var(--rogue-text);
+}
+
+.hud-flag.warn {
+  border-color: rgba(226, 164, 75, 0.78);
+  color: var(--rogue-amber);
+}
+
+.hud-gauges {
+  display: flex;
+  gap: 16px;
+  width: 264px;
+}
+
+.gauge-item { flex: 1; }
+
+.gauge-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--rogue-dim);
+  margin-bottom: 4px;
+}
+
+.gauge-bar {
+  height: 3px;
+  background: rgba(200, 200, 200, 0.18);
+  overflow: hidden;
+}
+
+.gauge-fill {
+  height: 100%;
+  background: var(--rogue-text);
+  transition: width 0.25s ease, background 0.25s ease;
+}
+
+.gauge-fill.fill-warn { background: var(--rogue-amber); }
+.gauge-fill.fill-crit { background: var(--rogue-red); }

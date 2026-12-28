@@ -37,6 +37,8 @@
 !/src/overlay.html
 !/src/overlay.css
 !/src/overlay.js
+!/src/widgets/
+!/src/widgets/flight-hud.js
 !/src/arrival.wav
 !/src/data/
 !/src/data/locations.json
