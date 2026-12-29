@@ -6,6 +6,14 @@ STAR CINEMA is a lightweight, read-only desktop overlay built on Star Citizen's 
 
 > **100% Local & Read-Only:** STAR CINEMA connects only to Star Citizen's local telemetry stream on `127.0.0.1`. It never injects into the game process, never modifies game files, never uploads data, and keeps all settings strictly on your PC.
 
+## Preview
+
+### In-Game HUD & Rogue One Arrival Titles
+![STAR CINEMA HUD & Arrival Title Demo](docs/star-cinema-hud-demo.gif)
+
+### Desktop Control Panel
+![STAR CINEMA Control Panel Demo](docs/star-cinema-controls-demo.gif)
+
 ---
 
 ## Features
