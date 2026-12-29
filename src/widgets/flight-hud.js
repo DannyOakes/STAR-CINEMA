@@ -2,81 +2,62 @@
   const hudRoot = document.getElementById('hud-root')
   if (!hudRoot || !window.telemetry?.onFrame) return
 
-  const POWER_ITEMS = [
-    { key: 'powerplants', label: 'PWR', ann: 'pwr' },
-    { key: 'engines', label: 'ENG', ann: 'thr' },
-    { key: 'weapons', label: 'WPN', ann: 'wpn' },
-    { key: 'shield_generators', altKey: 'shield_emitters', label: 'SHLD', ann: 'shld' },
-    { key: 'coolers', label: 'COOL', ann: 'cool' },
-    { key: 'life_support', label: 'LIFE', ann: null },
-    { key: 'sensors', label: 'SENS', ann: 'radr' },
-    { key: 'gravity_generators', label: 'GRAV', ann: null },
+  const POWER_SYSTEMS = [
+    { key: 'weapons', label: 'WPN', ann: 'wpn', max: 4, nominal: 3 },
+    { key: 'engines', label: 'ENG', ann: 'thr', max: 4, nominal: 3 },
+    { key: 'shield_generators', altKey: 'shield_emitters', label: 'SHLD', ann: 'shld', max: 4, nominal: 3 },
+    { key: 'coolers', label: 'COOL', ann: 'cool', max: 3, nominal: 2 },
+    { key: 'life_support', label: 'LIFE', ann: null, max: 2, nominal: 1 },
+    { key: 'sensors', label: 'SENS', ann: 'radr', max: 2, nominal: 1 },
+    { key: 'gravity_generators', label: 'GRAV', ann: null, max: 1, nominal: 1 },
   ]
+
+  const IDLE_FADE_MS = 10000
+  const HUD_CHAR_DELAY_MS = 150
 
   const hud = document.createElement('div')
   hud.id = 'flight-hud'
   hud.hidden = true
   hud.innerHTML = `
-    <div class="hud-heading">
+    <div class="hud-heading hud-widget" data-widget="heading">
       <div class="hud-heading-val" id="hudHeading">000°</div>
-      <div class="hud-heading-sub" id="hudMode">SCM</div>
     </div>
-
-    <div class="hud-power-panel" id="hudPowerPanel">
-      <div class="hud-section-title">POWER SYSTEMS</div>
-      <div class="hud-power-grid" id="hudPowerGrid"></div>
+    <div class="hud-power-panel hud-widget" id="hudPowerPanel" data-widget="power">
+      <div class="hud-power-list" id="hudPowerList"></div>
     </div>
-
-    <div class="hud-shields-panel" id="hudShieldsPanel">
-      <div class="hud-section-title" id="hudShipTitle">SHIELDS &amp; HULL</div>
-      <div class="hud-shield-viz">
+    <div class="hud-shields-panel hud-widget" id="hudShieldsPanel" data-widget="shields">
+      <div class="hud-shield-viz" id="hudShieldViz">
         <svg viewBox="0 0 180 180" class="hud-shield-svg" aria-hidden="true">
           <circle cx="90" cy="90" r="68" class="shield-track" />
           <g id="hudShieldArcs"></g>
-          <g id="hudShipSilhouette" class="ship-silhouette">
+          <g id="hudShipFallback" class="ship-silhouette">
             <path d="M90 36 L98 62 L126 92 L126 104 L100 94 L98 122 L110 134 L110 140 L94 134 L90 142 L86 134 L70 140 L70 134 L82 122 L80 94 L54 104 L54 92 L82 62 Z" />
             <path d="M90 48 L94 74 L90 82 L86 74 Z" class="ship-canopy" />
           </g>
         </svg>
+        <div id="hudShip3D" class="ship-3d-canvas" style="display:none"></div>
         <div class="shield-face-tag face-front" id="faceTagFront"></div>
         <div class="shield-face-tag face-back" id="faceTagBack"></div>
         <div class="shield-face-tag face-left" id="faceTagLeft"></div>
         <div class="shield-face-tag face-right" id="faceTagRight"></div>
       </div>
       <div class="hud-shield-stats">
-        <div class="hud-mini-stat">
-          <span class="hud-metric-label">SHLD</span>
-          <span class="hud-mini-val" id="hudShieldTotal">--%</span>
-        </div>
-        <div class="hud-mini-stat">
-          <span class="hud-metric-label">HULL</span>
-          <span class="hud-mini-val" id="hudHullTotal">--%</span>
-        </div>
+        <div class="hud-mini-stat"><span class="hud-metric-label">SHLD</span><span class="hud-mini-val" id="hudShieldTotal">--%</span></div>
+        <div class="hud-mini-stat"><span class="hud-metric-label">HULL</span><span class="hud-mini-val" id="hudHullTotal">--%</span></div>
       </div>
     </div>
-
-    <div class="hud-right-stack">
+    <div class="hud-right-stack hud-widget" id="hudFlightPanel" data-widget="flight">
+      <div class="hud-ship-bar">
+        <span class="hud-mode-pill" id="hudMode">SCM</span>
+        <span class="hud-ship-label" id="hudShipName">--</span>
+      </div>
       <div class="hud-metrics">
-        <div>
-          <div class="hud-metric-label">SPD</div>
-          <div class="hud-metric-val"><span id="hudSpeed">0</span><span class="hud-metric-unit">M/S</span></div>
-        </div>
-        <div>
-          <div class="hud-metric-label">ALT</div>
-          <div class="hud-metric-val"><span id="hudAlt">--</span><span class="hud-metric-unit" id="hudAltUnit">M</span></div>
-        </div>
-        <div>
-          <div class="hud-metric-label">VSI</div>
-          <div class="hud-metric-val"><span id="hudVsi">0</span><span class="hud-metric-unit">M/S</span></div>
-        </div>
-        <div>
-          <div class="hud-metric-label">H2</div>
-          <div class="hud-metric-val"><span id="hudH2Val">--</span><span class="hud-metric-unit">%</span></div>
-        </div>
-        <div>
-          <div class="hud-metric-label">QT</div>
-          <div class="hud-metric-val"><span id="hudQtVal">--</span><span class="hud-metric-unit">%</span></div>
-        </div>
+        <div><div class="hud-metric-label">SPD</div><div class="hud-metric-val"><span id="hudSpeed">0</span><span class="hud-metric-unit">M/S</span></div></div>
+        <div><div class="hud-metric-label">ALT</div><div class="hud-metric-val"><span id="hudAlt">- -</span><span class="hud-metric-unit" id="hudAltUnit"></span></div></div>
+        <div><div class="hud-metric-label">VSI</div><div class="hud-metric-val"><span id="hudVsi">0</span><span class="hud-metric-unit">M/S</span></div></div>
+        <div><div class="hud-metric-label">H2</div><div class="hud-metric-val"><span id="hudH2Val">--</span><span class="hud-metric-unit">%</span></div></div>
+        <div><div class="hud-metric-label">QT</div><div class="hud-metric-val"><span id="hudQtVal">--</span><span class="hud-metric-unit">%</span></div></div>
+        <div><div class="hud-metric-label">BST</div><div class="hud-metric-val"><span id="hudBstVal">--</span><span class="hud-metric-unit">%</span></div></div>
       </div>
       <div class="hud-flags">
         <span class="hud-flag" id="flagCoupled">CPLD</span>
@@ -85,267 +66,410 @@
         <span class="hud-flag" id="flagGear">GEAR</span>
         <span class="hud-flag" id="flagVtol">VTOL</span>
       </div>
-      <div class="hud-gauges">
-        <div class="gauge-item">
-          <div class="gauge-head"><span>H2 FUEL</span><span id="hudH2BarLabel">--%</span></div>
-          <div class="gauge-bar"><div class="gauge-fill" id="barH2" style="width:0%"></div></div>
-        </div>
-        <div class="gauge-item">
-          <div class="gauge-head"><span>QT FUEL</span><span id="hudQtBarLabel">--%</span></div>
-          <div class="gauge-bar"><div class="gauge-fill" id="barQt" style="width:0%"></div></div>
-        </div>
-        <div class="gauge-item">
-          <div class="gauge-head"><span>BOOST</span><span id="hudBstBarLabel">--%</span></div>
-          <div class="gauge-bar"><div class="gauge-fill" id="barBst" style="width:0%"></div></div>
-        </div>
-      </div>
     </div>
   `
   hudRoot.appendChild(hud)
 
-  const powerGrid = hud.querySelector('#hudPowerGrid')
+  const powerList = hud.querySelector('#hudPowerList')
   const powerNodes = {}
-  for (const item of POWER_ITEMS) {
-    const cell = document.createElement('div')
-    cell.className = 'hud-power-cell state-off'
-    cell.innerHTML = `<span class="pwr-name">${item.label}</span><span class="pwr-state">OFF</span>`
-    powerGrid.appendChild(cell)
-    powerNodes[item.key] = { cell, stateEl: cell.querySelector('.pwr-state') }
+  for (const item of POWER_SYSTEMS) {
+    const row = document.createElement('div')
+    row.className = 'hud-pwr-row state-off'
+    row.innerHTML = `<span class="pwr-name">${item.label}</span><span class="pwr-lvl">0/${item.max}</span>`
+    powerList.appendChild(row)
+    powerNodes[item.key] = { row, nameEl: row.querySelector('.pwr-name'), lvlEl: row.querySelector('.pwr-lvl') }
   }
 
   const els = {
-    heading: hud.querySelector('#hudHeading'),
-    mode: hud.querySelector('#hudMode'),
-    shipTitle: hud.querySelector('#hudShipTitle'),
-    shieldArcs: hud.querySelector('#hudShieldArcs'),
-    shipSilhouette: hud.querySelector('#hudShipSilhouette'),
-    faceFront: hud.querySelector('#faceTagFront'),
-    faceBack: hud.querySelector('#faceTagBack'),
-    faceLeft: hud.querySelector('#faceTagLeft'),
-    faceRight: hud.querySelector('#faceTagRight'),
-    shieldTotal: hud.querySelector('#hudShieldTotal'),
-    hullTotal: hud.querySelector('#hudHullTotal'),
-    speed: hud.querySelector('#hudSpeed'),
-    alt: hud.querySelector('#hudAlt'),
-    altUnit: hud.querySelector('#hudAltUnit'),
-    vsi: hud.querySelector('#hudVsi'),
-    h2Val: hud.querySelector('#hudH2Val'),
-    qtVal: hud.querySelector('#hudQtVal'),
-    h2BarLabel: hud.querySelector('#hudH2BarLabel'),
-    qtBarLabel: hud.querySelector('#hudQtBarLabel'),
-    bstBarLabel: hud.querySelector('#hudBstBarLabel'),
-    barH2: hud.querySelector('#barH2'),
-    barQt: hud.querySelector('#barQt'),
-    barBst: hud.querySelector('#barBst'),
-    flagCoupled: hud.querySelector('#flagCoupled'),
-    flagCruise: hud.querySelector('#flagCruise'),
-    flagGSafe: hud.querySelector('#flagGSafe'),
-    flagGear: hud.querySelector('#flagGear'),
-    flagVtol: hud.querySelector('#flagVtol'),
+    heading: hud.querySelector('#hudHeading'), mode: hud.querySelector('#hudMode'), shipName: hud.querySelector('#hudShipName'),
+    shieldViz: hud.querySelector('#hudShieldViz'), shieldArcs: hud.querySelector('#hudShieldArcs'),
+    shipFallback: hud.querySelector('#hudShipFallback'), ship3dWrap: hud.querySelector('#hudShip3D'),
+    faceFront: hud.querySelector('#faceTagFront'), faceBack: hud.querySelector('#faceTagBack'),
+    faceLeft: hud.querySelector('#faceTagLeft'), faceRight: hud.querySelector('#faceTagRight'),
+    shieldTotal: hud.querySelector('#hudShieldTotal'), hullTotal: hud.querySelector('#hudHullTotal'),
+    speed: hud.querySelector('#hudSpeed'), alt: hud.querySelector('#hudAlt'), altUnit: hud.querySelector('#hudAltUnit'),
+    vsi: hud.querySelector('#hudVsi'), h2Val: hud.querySelector('#hudH2Val'), qtVal: hud.querySelector('#hudQtVal'), bstVal: hud.querySelector('#hudBstVal'),
+    flagCoupled: hud.querySelector('#flagCoupled'), flagCruise: hud.querySelector('#flagCruise'),
+    flagGSafe: hud.querySelector('#flagGSafe'), flagGear: hud.querySelector('#flagGear'), flagVtol: hud.querySelector('#flagVtol'),
   }
 
-  const SVG_NS = 'http://www.w3.org/2000/svg'
+  const SVG_NS = els.shieldArcs.namespaceURI
+  let activeShipKey = '', ship3d = null, flightHudEnabled = true, inQuantumTravel = false, currentHudColor = null
+  let autoFadeEnabled = false, idleFaded = false, idleTimer = null, lastSignificantSig = '', wasVisible = false
+  let printToken = 0, printTimers = [], isPrinting = false
+  const widgetPrintSpeed = { heading: 25, power: 25, shields: 25, flight: 25 }
+  const widgetPrintDelay = { heading: 7200, power: 7200, shields: 7200, flight: 7200 }
 
-  function clamp01(v) {
-    return Math.max(0, Math.min(1, Number(v) || 0))
+  function setLiveText(el, text) {
+    if (!el) return
+    el.dataset.targetText = text
+    if (!isPrinting) el.textContent = text
   }
 
-  function pct(v) {
-    return Math.round(clamp01(v) * 100)
+  function cancelPrintout() {
+    printToken++
+    for (const id of printTimers) clearTimeout(id)
+    printTimers = []
+    isPrinting = false
+    els.shieldViz.classList.remove('printing-visual')
+    for (const w of hud.querySelectorAll('.hud-widget')) w.classList.remove('printing-fade')
+    for (const flag of hud.querySelectorAll('.hud-right-stack .hud-flag')) flag.classList.remove('flag-fade-hidden')
   }
 
-  function polarToCartesian(cx, cy, r, deg) {
+  function triggerHudPrintout() {
+    for (const wEl of hud.querySelectorAll('.hud-widget')) {
+      wEl.classList.remove('vfx-burst'); void wEl.offsetWidth; wEl.classList.add('vfx-burst')
+      setTimeout(() => wEl.classList.remove('vfx-burst'), 950)
+    }
+    cancelPrintout()
+    const token = ++printToken
+    isPrinting = true
+    const groups = [
+      { widget: 'heading', delay: (widgetPrintDelay.heading || 0), nodes: [els.heading] },
+      { widget: 'power', delay: 120 + (widgetPrintDelay.power || 0), nodes: Array.from(hud.querySelectorAll('.hud-power-panel .pwr-name, .hud-power-panel .pwr-lvl')) },
+      { widget: 'shields', delay: 220 + (widgetPrintDelay.shields || 0), nodes: [els.faceFront, els.faceBack, els.faceLeft, els.faceRight, ...hud.querySelectorAll('.hud-shields-panel .hud-metric-label'), els.shieldTotal, els.hullTotal] },
+      { widget: 'flight', delay: 320 + (widgetPrintDelay.flight || 0), nodes: [els.mode, els.shipName, ...hud.querySelectorAll('.hud-right-stack .hud-metric-label, .hud-right-stack .hud-metric-unit'), els.speed, els.alt, els.vsi, els.h2Val, els.qtVal, els.bstVal] },
+    ]
+    for (const grp of groups) {
+      const wEl = hud.querySelector(`.hud-widget[data-widget="${grp.widget}"]`)
+      if (wEl) {
+        wEl.classList.add('printing-fade')
+        void wEl.offsetWidth
+        printTimers.push(setTimeout(() => { if (token === printToken) wEl.classList.remove('printing-fade') }, grp.delay + 20))
+      }
+    }
+    const flightFlags = Array.from(hud.querySelectorAll('.hud-right-stack .hud-flag'))
+    for (const flag of flightFlags) { flag.classList.add('flag-fade-hidden'); void flag.offsetWidth }
+
+    const allEntries = []
+    for (const grp of groups) {
+      const speedPct = widgetPrintSpeed[grp.widget] || 100
+      const charDelay = Math.max(12, Math.round(HUD_CHAR_DELAY_MS / (speedPct / 100)))
+      const stagger = Math.max(12, Math.round(110 / (speedPct / 100)))
+      let localIdx = 0
+      for (const el of grp.nodes) {
+        if (!el) continue
+        const full = el.dataset.targetText !== undefined ? el.dataset.targetText : el.textContent
+        el.dataset.targetText = full
+        if (!full) continue
+        el.textContent = ''
+        allEntries.push({ widget: grp.widget, el, delay: grp.delay, charDelay, stagger, localIdx: localIdx++ })
+      }
+    }
+    els.shieldViz.classList.add('printing-visual')
+    printTimers.push(setTimeout(() => { if (token === printToken) els.shieldViz.classList.remove('printing-visual') }, 320 + (widgetPrintDelay.shields || 0)))
+
+    let maxEnd = 0, powerTextEnd = 0, flightTextEnd = 0
+    for (const entry of allEntries) {
+      const { widget, el, delay, charDelay, stagger, localIdx } = entry
+      const startAt = delay + (localIdx % 6) * stagger
+      const len = Math.max(1, (el.dataset.targetText || '').length)
+      for (let c = 1; c <= len; c++) {
+        const t = startAt + c * charDelay
+        if (t > maxEnd) maxEnd = t
+        if (widget === 'power' && t > powerTextEnd) powerTextEnd = t
+        if (widget === 'flight' && t > flightTextEnd) flightTextEnd = t
+        printTimers.push(setTimeout(() => {
+          if (token !== printToken) return
+          el.textContent = (el.dataset.targetText || '').slice(0, c)
+        }, t))
+      }
+    }
+    const flagStep = Math.max(35, Math.round(190 / ((widgetPrintSpeed.flight || 100) / 100)))
+    ;[...flightFlags].reverse().forEach((flag, i) => {
+      const t = flightTextEnd + 180 + i * flagStep
+      if (t > maxEnd) maxEnd = t
+      printTimers.push(setTimeout(() => { if (token === printToken) flag.classList.remove('flag-fade-hidden') }, t))
+    })
+    printTimers.push(setTimeout(() => {
+      if (token !== printToken) return
+      isPrinting = false
+      for (const { el } of allEntries) el.textContent = el.dataset.targetText || ''
+    }, maxEnd + 40))
+  }
+
+  function hexToRgba(hex, alpha) {
+    const clean = String(hex || '').replace('#', '')
+    if (!/^[0-9a-f]{6}$/i.test(clean)) return `rgba(200, 200, 200, ${alpha})`
+    return `rgba(${parseInt(clean.slice(0, 2), 16)}, ${parseInt(clean.slice(2, 4), 16)}, ${parseInt(clean.slice(4, 6), 16)}, ${alpha})`
+  }
+
+  function applyUniformColor(color) {
+    if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) return
+    const isCustom = color.toLowerCase() !== '#c8c8c8'
+    document.documentElement.style.setProperty('--rogue-text', color)
+    const titlesEl = document.getElementById('titles')
+    const titleEl = document.getElementById('title')
+    const subtitleEl = document.getElementById('subtitle')
+    if (titlesEl) titlesEl.style.color = color
+    if (titleEl) titleEl.style.color = color
+    if (subtitleEl) subtitleEl.style.color = color
+    for (const el of hud.querySelectorAll('.hud-widget')) {
+      el.style.setProperty('--w-color', color)
+      el.style.setProperty('--w-dim', hexToRgba(color, 0.56))
+      el.style.setProperty('--w-line', hexToRgba(color, 0.28))
+      el.style.setProperty('--w-accent', isCustom ? color : '#7dd3fc')
+      el.style.setProperty('--w-glow', isCustom ? hexToRgba(color, 0.6) : 'rgba(56, 189, 248, 0.55)')
+    }
+    currentHudColor = isCustom ? color : null
+    if (ship3d) ship3d.setAccentColor(currentHudColor)
+  }
+
+  function applyWidgetStyle({ widget, scale, color, printSpeedPct, printDelayMs, offsetX, offsetY } = {}) {
+    if (typeof scale === 'number' && Number.isFinite(scale)) {
+      const clamped = String(Math.max(0.5, Math.min(1.8, scale)))
+      if (widget === 'all') {
+        for (const el of hud.querySelectorAll('.hud-widget')) el.style.setProperty('--w-scale', clamped)
+      } else if (widget) {
+        const el = hud.querySelector(`.hud-widget[data-widget="${widget}"]`)
+        if (el) el.style.setProperty('--w-scale', clamped)
+      }
+    }
+    if (typeof printSpeedPct === 'number' && Number.isFinite(printSpeedPct)) {
+      const clampedSpd = Math.max(5, Math.min(300, printSpeedPct))
+      if (widget === 'all') {
+        for (const k of Object.keys(widgetPrintSpeed)) widgetPrintSpeed[k] = clampedSpd
+      } else if (widget && widget in widgetPrintSpeed) {
+        widgetPrintSpeed[widget] = clampedSpd
+      }
+    }
+    if (typeof printDelayMs === 'number' && Number.isFinite(printDelayMs)) {
+      const clampedDelay = Math.max(0, Math.min(10000, Math.round(printDelayMs)))
+      if (widget === 'all') {
+        for (const k of Object.keys(widgetPrintDelay)) widgetPrintDelay[k] = clampedDelay
+      } else if (widget && widget in widgetPrintDelay) {
+        widgetPrintDelay[widget] = clampedDelay
+      }
+    }
+    if (typeof offsetX === 'number' && Number.isFinite(offsetX)) {
+      const ox = Math.max(-600, Math.min(600, Math.round(offsetX))) + 'px'
+      if (widget === 'all') {
+        for (const el of hud.querySelectorAll('.hud-widget')) el.style.setProperty('--w-offset-x', ox)
+      } else if (widget) {
+        const el = hud.querySelector(`.hud-widget[data-widget="${widget}"]`)
+        if (el) el.style.setProperty('--w-offset-x', ox)
+      }
+    }
+    if (typeof offsetY === 'number' && Number.isFinite(offsetY)) {
+      const oy = Math.max(-600, Math.min(600, Math.round(offsetY))) + 'px'
+      if (widget === 'all') {
+        for (const el of hud.querySelectorAll('.hud-widget')) el.style.setProperty('--w-offset-y', oy)
+      } else if (widget) {
+        const el = hud.querySelector(`.hud-widget[data-widget="${widget}"]`)
+        if (el) el.style.setProperty('--w-offset-y', oy)
+      }
+    }
+    if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) applyUniformColor(color)
+  }
+
+  function clearIdleTimer() { if (idleTimer) { clearTimeout(idleTimer); idleTimer = null } }
+  function scheduleIdleFade() {
+    clearIdleTimer()
+    if (!autoFadeEnabled || !flightHudEnabled || inQuantumTravel || hud.hidden) return
+    idleTimer = setTimeout(() => {
+      if (!autoFadeEnabled || !flightHudEnabled || inQuantumTravel || hud.hidden) return
+      idleFaded = true
+      hud.classList.add('idle-faded')
+    }, IDLE_FADE_MS)
+  }
+  function wakeFromSignificantChange() {
+    if (!flightHudEnabled || inQuantumTravel || hud.hidden) return
+    if (idleFaded) { idleFaded = false; hud.classList.remove('idle-faded'); triggerHudPrintout() }
+    scheduleIdleFade()
+  }
+  function syncHudVisibility(shouldShow) {
+    const effectivelyVisible = Boolean(shouldShow && flightHudEnabled && !inQuantumTravel)
+    hud.classList.toggle('hud-hidden', !flightHudEnabled)
+    hud.classList.toggle('qt-hidden', inQuantumTravel)
+    if (!effectivelyVisible) { cancelPrintout(); clearIdleTimer(); wasVisible = false; return }
+    if (!wasVisible) {
+      wasVisible = true; idleFaded = false; hud.classList.remove('idle-faded')
+      triggerHudPrintout(); scheduleIdleFade()
+    }
+  }
+
+  window.titles?.onFlightHudVisible?.(v => { flightHudEnabled = Boolean(v); syncHudVisibility(!hud.hidden) })
+  window.titles?.onAutoFadeIdle?.(enabled => {
+    autoFadeEnabled = Boolean(enabled)
+    if (!autoFadeEnabled) {
+      clearIdleTimer()
+      if (idleFaded) { idleFaded = false; hud.classList.remove('idle-faded'); if (wasVisible) triggerHudPrintout() }
+    } else scheduleIdleFade()
+  })
+  window.titles?.onWidgetStyle?.(style => applyWidgetStyle(style))
+
+  function ensureShip3D() {
+    if (ship3d) return ship3d
+    if (typeof window.TopDownShip3D !== 'function') return null
+    try { ship3d = new window.TopDownShip3D(els.ship3dWrap, { maxRollDeg: 12, maxYawDeg: 10, maxPitchDeg: 10 }) }
+    catch { ship3d = null }
+    return ship3d
+  }
+
+  function syncShipVisual(shipName, className) {
+    const key = `${shipName || ''}|${className || ''}`
+    if (key === activeShipKey) return
+    activeShipKey = key
+    els.ship3dWrap.style.display = 'none'
+    els.shipFallback.style.display = ''
+    if ((!shipName && !className) || typeof window.telemetry?.resolveShipModel !== 'function') return
+    window.telemetry.resolveShipModel({ name: shipName, className }).then(async res => {
+      if (activeShipKey !== key || !res?.bytes) return
+      const viewer = ensureShip3D()
+      if (!viewer) return
+      try {
+        const ok = await viewer.loadGlbBytes(res.bytes, res.slug)
+        if (ok && activeShipKey === key) {
+          els.ship3dWrap.style.display = 'block'
+          els.shipFallback.style.display = 'none'
+          if (currentHudColor) viewer.setAccentColor(currentHudColor)
+          viewer.resize()
+        }
+      } catch {
+        els.ship3dWrap.style.display = 'none'
+        els.shipFallback.style.display = ''
+      }
+    }).catch(() => {})
+  }
+
+  const clamp01 = v => Math.max(0, Math.min(1, Number(v) || 0))
+  const pct = v => Math.round(clamp01(v) * 100)
+  const polarToCartesian = (cx, cy, r, deg) => {
     const rad = ((deg - 90) * Math.PI) / 180
     return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) }
   }
-
-  function arcPath(cx, cy, r, startDeg, endDeg) {
-    const start = polarToCartesian(cx, cy, r, endDeg)
-    const end = polarToCartesian(cx, cy, r, startDeg)
-    const largeArc = endDeg - startDeg <= 180 ? '0' : '1'
-    return `M ${start.x.toFixed(1)} ${start.y.toFixed(1)} A ${r} ${r} 0 ${largeArc} 0 ${end.x.toFixed(1)} ${end.y.toFixed(1)}`
+  const arcPath = (cx, cy, r, startDeg, endDeg) => {
+    const start = polarToCartesian(cx, cy, r, endDeg), end = polarToCartesian(cx, cy, r, startDeg)
+    return `M ${start.x.toFixed(1)} ${start.y.toFixed(1)} A ${r} ${r} 0 ${endDeg - startDeg <= 180 ? '0' : '1'} 0 ${end.x.toFixed(1)} ${end.y.toFixed(1)}`
   }
-
-  function shieldStateClass(ratio) {
-    if (ratio <= 0.01) return 'shield-down'
-    if (ratio < 0.15) return 'shield-crit'
-    if (ratio < 0.4) return 'shield-warn'
-    return 'shield-ok'
-  }
+  const shieldStateClass = r => r <= 0.01 ? 'shield-down' : r < 0.15 ? 'shield-crit' : r < 0.4 ? 'shield-warn' : 'shield-ok'
 
   function renderShields(shields, hull) {
     els.shieldArcs.innerHTML = ''
     const faces = Array.isArray(shields?.faces) ? shields.faces : []
     const level = typeof shields?.level === 'number' ? clamp01(shields.level) : null
-
-    els.faceFront.textContent = ''
-    els.faceBack.textContent = ''
-    els.faceLeft.textContent = ''
-    els.faceRight.textContent = ''
-
+    setLiveText(els.faceFront, ''); setLiveText(els.faceBack, ''); setLiveText(els.faceLeft, ''); setLiveText(els.faceRight, '')
     if (faces.length === 1) {
       const ratio = clamp01(faces[0])
-      const circle = document.createElementNS(SVG_NS, 'circle')
-      circle.setAttribute('cx', '90')
-      circle.setAttribute('cy', '90')
-      circle.setAttribute('r', '68')
-      circle.setAttribute('class', 'shield-arc ' + shieldStateClass(ratio))
-      els.shieldArcs.appendChild(circle)
-      els.faceFront.textContent = pct(ratio) + '%'
+      const c = document.createElementNS(SVG_NS, 'circle')
+      c.setAttribute('cx', '90'); c.setAttribute('cy', '90'); c.setAttribute('r', '68')
+      c.setAttribute('class', 'shield-arc ' + shieldStateClass(ratio))
+      els.shieldArcs.appendChild(c); setLiveText(els.faceFront, pct(ratio) + '%')
     } else if (faces.length === 2) {
-      const specs = [
-        { ratio: clamp01(faces[0]), start: -80, end: 80, el: els.faceFront },
-        { ratio: clamp01(faces[1]), start: 100, end: 260, el: els.faceBack },
-      ]
-      for (const s of specs) {
-        const path = document.createElementNS(SVG_NS, 'path')
-        path.setAttribute('d', arcPath(90, 90, 68, s.start, s.end))
-        path.setAttribute('class', 'shield-arc ' + shieldStateClass(s.ratio))
-        els.shieldArcs.appendChild(path)
-        s.el.textContent = pct(s.ratio) + '%'
+      for (const s of [{ ratio: clamp01(faces[0]), start: -80, end: 80, el: els.faceFront }, { ratio: clamp01(faces[1]), start: 100, end: 260, el: els.faceBack }]) {
+        const p = document.createElementNS(SVG_NS, 'path')
+        p.setAttribute('d', arcPath(90, 90, 68, s.start, s.end))
+        p.setAttribute('class', 'shield-arc ' + shieldStateClass(s.ratio))
+        els.shieldArcs.appendChild(p); setLiveText(s.el, pct(s.ratio) + '%')
       }
     } else if (faces.length >= 4) {
-      // Face order from SDK 5.0.4 types.proto: Front, Back, Left, Right
-      const specs = [
+      for (const s of [
         { ratio: clamp01(faces[0]), start: -38, end: 38, el: els.faceFront },
         { ratio: clamp01(faces[1]), start: 142, end: 218, el: els.faceBack },
         { ratio: clamp01(faces[2]), start: 232, end: 308, el: els.faceLeft },
         { ratio: clamp01(faces[3]), start: 52, end: 128, el: els.faceRight },
-      ]
-      for (const s of specs) {
-        const path = document.createElementNS(SVG_NS, 'path')
-        path.setAttribute('d', arcPath(90, 90, 68, s.start, s.end))
-        path.setAttribute('class', 'shield-arc ' + shieldStateClass(s.ratio))
-        els.shieldArcs.appendChild(path)
-        s.el.textContent = pct(s.ratio) + '%'
+      ]) {
+        const p = document.createElementNS(SVG_NS, 'path')
+        p.setAttribute('d', arcPath(90, 90, 68, s.start, s.end))
+        p.setAttribute('class', 'shield-arc ' + shieldStateClass(s.ratio))
+        els.shieldArcs.appendChild(p); setLiveText(s.el, pct(s.ratio) + '%')
       }
     }
-
     if (level !== null) {
-      els.shieldTotal.textContent = pct(level) + '%'
+      setLiveText(els.shieldTotal, pct(level) + '%')
       els.shieldTotal.className = 'hud-mini-val ' + (level < 0.15 ? 'val-crit' : level < 0.4 ? 'val-warn' : '')
-    } else {
-      els.shieldTotal.textContent = '--%'
-      els.shieldTotal.className = 'hud-mini-val'
-    }
-
+    } else { setLiveText(els.shieldTotal, '--%'); els.shieldTotal.className = 'hud-mini-val' }
     if (typeof hull === 'number') {
       const h = clamp01(hull)
-      els.hullTotal.textContent = pct(h) + '%'
-      const hCls = h < 0.3 ? 'val-crit' : h < 0.6 ? 'val-warn' : ''
-      els.hullTotal.className = 'hud-mini-val ' + hCls
-      els.shipSilhouette.setAttribute('class', 'ship-silhouette ' + (h < 0.3 ? 'hull-crit' : h < 0.6 ? 'hull-warn' : ''))
+      setLiveText(els.hullTotal, pct(h) + '%')
+      els.hullTotal.className = 'hud-mini-val ' + (h < 0.3 ? 'val-crit' : h < 0.6 ? 'val-warn' : '')
+      els.shipFallback.setAttribute('class', 'ship-silhouette ' + (h < 0.3 ? 'hull-crit' : h < 0.6 ? 'hull-warn' : ''))
+      if (ship3d) ship3d.setHull(h)
     } else {
-      els.hullTotal.textContent = '--%'
-      els.hullTotal.className = 'hud-mini-val'
-      els.shipSilhouette.setAttribute('class', 'ship-silhouette')
+      setLiveText(els.hullTotal, '--%'); els.hullTotal.className = 'hud-mini-val'
+      els.shipFallback.setAttribute('class', 'ship-silhouette'); if (ship3d) ship3d.setHull(null)
     }
   }
 
-  function resolvePowerState(isOn, annState) {
-    if (annState === 'ANNUNCIATOR_STATE_MAJOR_ON' || annState === 'ANNUNCIATOR_STATE_MAJOR_FLASHING') {
-      return { cls: 'state-fault', text: 'FAULT' }
-    }
-    if (annState === 'ANNUNCIATOR_STATE_MINOR_ON' || annState === 'ANNUNCIATOR_STATE_MINOR_FLASHING') {
-      return { cls: 'state-warn', text: 'CAUT' }
-    }
-    if (!isOn || annState === 'ANNUNCIATOR_STATE_OFF') {
-      return { cls: 'state-off', text: 'OFF' }
-    }
-    return { cls: 'state-on', text: 'ON' }
+  function resolveSeverity(annState, level) {
+    if (annState === 'ANNUNCIATOR_STATE_MAJOR_ON' || annState === 'ANNUNCIATOR_STATE_MAJOR_FLASHING') return 'state-fault'
+    if (annState === 'ANNUNCIATOR_STATE_MINOR_ON' || annState === 'ANNUNCIATOR_STATE_MINOR_FLASHING') return 'state-warn'
+    return level > 0 ? 'state-on' : 'state-off'
   }
 
-  function renderPower(power, annunciators) {
-    for (const item of POWER_ITEMS) {
+  function renderPower(power, annunciators, powerPips) {
+    const plantOnline = power ? Boolean(power.powerplants) : false
+    for (const item of POWER_SYSTEMS) {
       const node = powerNodes[item.key]
-      const on = power ? Boolean(power[item.key] || (item.altKey && power[item.altKey])) : false
+      const on = plantOnline && power ? Boolean(power[item.key] || (item.altKey && power[item.altKey])) : false
+      const explicitLvl = powerPips && typeof powerPips[item.key] === 'number' ? powerPips[item.key] : null
+      const level = explicitLvl !== null ? Math.max(0, Math.min(item.max, Math.round(explicitLvl))) : (on ? item.nominal : 0)
       const ann = item.ann && annunciators ? annunciators[item.ann] : null
-      const resolved = resolvePowerState(on, ann)
-      node.cell.className = 'hud-power-cell ' + resolved.cls
-      node.stateEl.textContent = resolved.text
+      node.row.className = 'hud-pwr-row ' + resolveSeverity(ann, level)
+      setLiveText(node.lvlEl, `${level}/${item.max}`)
     }
   }
 
-  function formatMode(masterMode, shipName) {
-    const raw = String(masterMode?.mode || '').replace(/^VEHICLE_MASTER_MODE_/, '')
-    const mode = raw && raw !== 'UNSPECIFIED' ? raw : 'SCM'
-    return shipName ? `${mode} · ${shipName}` : mode
+  const formatMasterMode = mm => {
+    const raw = String(mm?.mode || '').replace(/^VEHICLE_MASTER_MODE_/, '')
+    return (!raw || raw === 'UNSPECIFIED') ? 'SCM' : (raw === 'NAVIGATION' ? 'NAV' : raw)
   }
-
-  function applyFuelReadout(valEl, barLabelEl, barEl, ratio) {
-    if (typeof ratio !== 'number') {
-      valEl.textContent = '--'
-      valEl.className = ''
-      barLabelEl.textContent = '--%'
-      barEl.style.width = '0%'
-      barEl.className = 'gauge-fill'
-      return
-    }
+  const applyFuelText = (el, ratio, isBoost = false, critical = false) => {
+    if (typeof ratio !== 'number') { setLiveText(el, '--'); el.className = ''; return }
     const p = pct(ratio)
-    const severity = p < 10 ? 'val-crit' : p < 25 ? 'val-warn' : ''
-    valEl.textContent = String(p)
-    valEl.className = severity
-    barLabelEl.textContent = p + '%'
-    barEl.style.width = p + '%'
-    barEl.className = 'gauge-fill ' + (p < 10 ? 'fill-crit' : p < 25 ? 'fill-warn' : '')
+    setLiveText(el, String(p))
+    el.className = isBoost ? (p < 25 || critical ? 'val-crit' : '') : (p < 10 ? 'val-crit' : p < 25 ? 'val-warn' : '')
   }
+  const isActiveState = state => typeof state === 'string' && /DEPLOYED|DEPLOYING|ENGAGED/i.test(state)
+  const detectQuantumTravel = (v, fl) => Boolean(v?.quantum_travel?.active || v?.quantum?.active || fl?.in_quantum || fl?.quantum_travel_active || (/QUANTUM/i.test(String(v?.master_mode?.mode || '')) && (Number(fl?.speed) || 0) > 2000) || (Number(fl?.speed) || 0) > 500000)
 
-  function isActiveState(state) {
-    return typeof state === 'string' && /DEPLOYED|DEPLOYING|ENGAGED/i.test(state)
+  function buildSignificantSignature(vehicle, fl, mode) {
+    const flags = [Boolean(fl.ifcs_coupled?.active), Boolean(fl.ifcs_cruise_mode?.active), Boolean(fl.ifcs_g_safe?.active), isActiveState(fl.gear), isActiveState(fl.vtol)].join(',')
+    const faces = Array.isArray(vehicle.shields?.faces) ? vehicle.shields.faces.map(f => pct(f)).join(',') : ''
+    const shld = typeof vehicle.shields?.level === 'number' ? pct(vehicle.shields.level) : ''
+    const hull = typeof vehicle.health === 'number' ? pct(vehicle.health) : ''
+    const pwr = JSON.stringify([vehicle.power || null, vehicle.power_pips || null, vehicle.annunciators || null])
+    return `${vehicle.name || vehicle.class_name || ''}|${mode}|${flags}|${shld}|${faces}|${hull}|${pwr}`
   }
 
   window.telemetry.onFrame(frame => {
     const seated = !frame?.locomotion || frame.locomotion === 'ACTOR_LOCOMOTION_STATE_SEATED'
     const vehicle = frame?.vehicle
     if (!vehicle || !seated || frame?.game !== 'GAME_STATE_IN_GAME') {
-      hud.hidden = true
-      return
+      hud.hidden = true; syncHudVisibility(false); return
     }
     hud.hidden = false
-
     const fl = vehicle.flight || {}
+    inQuantumTravel = detectQuantumTravel(vehicle, fl)
     const hdg = typeof fl.heading === 'number' ? ((Math.round(fl.heading) % 360) + 360) % 360 : 0
-    els.heading.textContent = String(hdg).padStart(3, '0') + '°'
-    els.mode.textContent = formatMode(vehicle.master_mode, vehicle.name)
-    els.shipTitle.textContent = vehicle.name ? vehicle.name : 'SHIELDS & HULL'
-
-    const spd = typeof fl.speed === 'number' ? Math.round(fl.speed) : 0
-    els.speed.textContent = String(spd)
-
+    setLiveText(els.heading, String(hdg).padStart(3, '0') + '°')
+    const mode = formatMasterMode(vehicle.master_mode)
+    setLiveText(els.mode, mode)
+    els.mode.className = 'hud-mode-pill' + (mode === 'NAV' ? ' mode-nav' : '')
+    setLiveText(els.shipName, vehicle.name || vehicle.class_name || '--')
+    syncShipVisual(vehicle.name, vehicle.class_name)
+    setLiveText(els.speed, String(typeof fl.speed === 'number' ? Math.round(fl.speed) : 0))
     const alt = typeof fl.radar_altitude === 'number' ? fl.radar_altitude : fl.altitude
-    if (typeof alt === 'number') {
-      els.alt.textContent = Math.round(alt).toLocaleString('en-US')
-      els.altUnit.textContent = typeof fl.radar_altitude === 'number' ? 'M AGL' : 'M'
-    } else {
-      els.alt.textContent = '--'
-      els.altUnit.textContent = 'M'
-    }
-
+    if (typeof alt === 'number' && Number.isFinite(alt) && alt <= 30000) {
+      setLiveText(els.alt, Math.round(alt).toLocaleString('en-US'))
+      setLiveText(els.altUnit, typeof fl.radar_altitude === 'number' ? 'M AGL' : 'M')
+    } else { setLiveText(els.alt, '- -'); setLiveText(els.altUnit, '') }
     const vsi = typeof fl.vsi === 'number' ? Math.round(fl.vsi) : 0
-    els.vsi.textContent = (vsi > 0 ? '+' : '') + vsi
-
-    applyFuelReadout(els.h2Val, els.h2BarLabel, els.barH2, fl.hydrogen_fuel)
-    applyFuelReadout(els.qtVal, els.qtBarLabel, els.barQt, fl.quantum_fuel)
-
-    const bst = fl.boost?.reserves
-    if (typeof bst === 'number') {
-      const bp = pct(bst)
-      els.bstBarLabel.textContent = bp + '%'
-      els.barBst.style.width = bp + '%'
-      els.barBst.className = 'gauge-fill ' + (bp < 25 || fl.boost?.critical ? 'fill-crit' : '')
-    } else {
-      els.bstBarLabel.textContent = '--%'
-      els.barBst.style.width = '0%'
-      els.barBst.className = 'gauge-fill'
-    }
-
+    setLiveText(els.vsi, (vsi > 0 ? '+' : '') + vsi)
+    applyFuelText(els.h2Val, fl.hydrogen_fuel)
+    applyFuelText(els.qtVal, fl.quantum_fuel)
+    applyFuelText(els.bstVal, fl.boost?.reserves, true, Boolean(fl.boost?.critical))
     els.flagCoupled.className = 'hud-flag' + (fl.ifcs_coupled?.active ? ' active' : '')
     els.flagCruise.className = 'hud-flag' + (fl.ifcs_cruise_mode?.active ? ' active' : '')
     els.flagGSafe.className = 'hud-flag' + (fl.ifcs_g_safe?.active ? ' active' : '')
     els.flagGear.className = 'hud-flag' + (isActiveState(fl.gear) ? ' warn' : '')
     els.flagVtol.className = 'hud-flag' + (isActiveState(fl.vtol) ? ' active' : '')
-
+    if (ship3d) ship3d.updateMotion(fl)
     renderShields(vehicle.shields, vehicle.health)
-    renderPower(vehicle.power, vehicle.annunciators)
+    renderPower(vehicle.power, vehicle.annunciators, vehicle.power_pips)
+    syncHudVisibility(true)
+    const sig = buildSignificantSignature(vehicle, fl, mode)
+    if (lastSignificantSig && sig !== lastSignificantSig) wakeFromSignificantChange()
+    lastSignificantSig = sig
   })
 })()
