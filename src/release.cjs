@@ -5,6 +5,7 @@ const { titleWidth } = require('./title-options.cjs')
 const { subscribe, validPassphrase } = require('./stream.cjs')
 const { PassphraseCache } = require('./passphrase.cjs')
 const { ArrivalDetector } = require('./titles.cjs')
+const { QuantumZoom } = require('./quantum-zoom.cjs')
 const { createOverlay } = require('./overlay.cjs')
 const { watchReplayKey } = require('./replay-key.cjs')
 
@@ -16,7 +17,7 @@ if (!app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) {
 }
 const icon = path.join(__dirname, 'settings', 'app.ico')
 let win, tray, overlay, prefs, cache, quitting = false
-let unsubscribe, stopKey, detector, lastPlace, generation = 0
+let unsubscribe, stopKey, detector, zoom, lastPlace, generation = 0
 let phase = 'idle', error = '', trayLabel
 let demoTimer = null, demoTick = 0, demoQt = false
 let registeredToggleHotkey = ''
@@ -143,6 +144,14 @@ function buildDemoFrame(t) {
         vtol: 'RETRACTED',
       },
     },
+    force_feedback: {
+      angular: Math.abs(Math.sin(t * 0.45)) * 0.45,
+      linear: 0.35 + Math.abs(Math.sin(t * 0.35)) * 0.25,
+      gunfire: 0,
+    },
+    weapons: {
+      gimbals_locked: true,
+    },
   }
 }
 
@@ -170,11 +179,12 @@ function setHudPreview(enabled) {
 function syncAllHudPrefs() {
   const v = prefs.value
   overlay.setFlightHudVisible(v.flightHud)
+  overlay.setTacticalRingVisible(v.tacticalRing)
   overlay.setHideAll(v.hideAll)
   overlay.setFlightAlign(v.flightAlign)
   overlay.setAutoFadeIdle(v.autoFadeIdle)
   overlay.setWidgetStyle({ widget: 'all', color: v.hudColor, hudVfx: v.hudVfx, widgetFont: v.widgetFont, vfxColor1: v.vfxColor1, vfxColor2: v.vfxColor2 })
-  overlay.setWidgetStyle({ widget: 'titles', titleVfx: v.titleVfx, titleFont: v.titleFont, titleShowFaction: v.titleShowFaction, titleShowTime: v.titleShowTime })
+  overlay.setWidgetStyle({ widget: 'titles', titleStyle: v.titleStyle, titleVfx: v.titleVfx, titleFont: v.titleFont, titleShowFaction: v.titleShowFaction, titleShowTime: v.titleShowTime })
   for (const w of WIDGET_KEYS) {
     const payload = {
       widget: w,
@@ -190,7 +200,8 @@ function syncAllHudPrefs() {
 
 function clearFlight() {
   stopKey?.()
-  stopKey = lastPlace = detector = null
+  zoom?.cancel()
+  stopKey = lastPlace = detector = zoom = null
   overlay?.hide()
 }
 
@@ -238,6 +249,7 @@ async function connect(input) {
       if (first) {
         if (overlay.hudPreviewing) setHudPreview(false)
         detector = new ArrivalDetector(prefs.value.cooldownSeconds)
+        zoom = new QuantumZoom(overlay)
         stopKey = watchReplayKey(repeat)
         phase = 'connected'
         if (!authenticated && !reuse) {
@@ -255,8 +267,9 @@ async function connect(input) {
       const place = detector.next(sample, now, !previewing)
       lastPlace = detector.replayPlace(sample.hierarchy) ?? lastPlace
       if (previewing) return
+      if (prefs.value.titleStyle === 'big-title' && zoom?.update(sample, place, detector, { quantumZoom: true, mode: 'en' }, now)) return
       if (blockAutomaticTitle(sample)) overlay.hideAutomatic()
-      else if (place) overlay.show(place, 'en')
+      else if (place) overlay.show(place, 'en', undefined, sample.hierarchy)
     },
   })
 }
@@ -352,9 +365,11 @@ function create() {
     if (key === 'titleWidth') overlay.setTitleWidth(prefs.value.titleWidth)
     if (key === 'cooldownSeconds' && detector) detector.cooldownSeconds = prefs.value.cooldownSeconds
     if (key === 'flightHud') overlay.setFlightHudVisible(prefs.value.flightHud)
+    if (key === 'tacticalRing') overlay.setTacticalRingVisible(prefs.value.tacticalRing)
     if (key === 'hideAll') overlay.setHideAll(prefs.value.hideAll)
     if (key === 'toggleHotkey') registerToggleHotkey(prefs.value.toggleHotkey)
     if (key === 'hudVfx') overlay.setWidgetStyle({ widget: 'all', hudVfx: prefs.value.hudVfx })
+    if (key === 'titleStyle') overlay.setWidgetStyle({ widget: 'titles', titleStyle: prefs.value.titleStyle })
     if (key === 'titleVfx') overlay.setWidgetStyle({ widget: 'titles', titleVfx: prefs.value.titleVfx })
     if (key === 'titleShowFaction') overlay.setWidgetStyle({ widget: 'titles', titleShowFaction: prefs.value.titleShowFaction })
     if (key === 'titleShowTime') overlay.setWidgetStyle({ widget: 'titles', titleShowTime: prefs.value.titleShowTime })

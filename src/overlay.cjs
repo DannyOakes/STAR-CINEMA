@@ -263,6 +263,7 @@ function createOverlay() {
     sendTelemetry: frame => send('telemetry-frame', frame),
     setHideAll: hidden => send('hide-all', Boolean(hidden)),
     setFlightHudVisible: visible => send('flight-hud-visible', Boolean(visible)),
+    setTacticalRingVisible: visible => send('tactical-ring-visible', Boolean(visible)),
     setFlightAlign: align => send('flight-align', align === 'center' ? 'center' : 'right'),
     setAutoFadeIdle: enabled => send('auto-fade-idle', Boolean(enabled)),
     setWidgetStyle: style => send('widget-style', style),

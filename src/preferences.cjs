@@ -2,15 +2,16 @@ const fs = require('node:fs')
 const path = require('node:path')
 const titleOptions = require('./title-options.cjs')
 
-const WIDGET_KEYS = ['heading', 'power', 'shields', 'flight', 'titles']
-const DEFAULT_SCALES = { heading: 100, power: 100, shields: 100, flight: 100, titles: 100 }
-const DEFAULT_SPEEDS = { heading: 25, power: 25, shields: 25, flight: 25, titles: 100 }
-const DEFAULT_DELAYS = { heading: 7200, power: 7200, shields: 7200, flight: 7200, titles: 3000 }
+const WIDGET_KEYS = ['heading', 'power', 'shields', 'flight', 'reticle', 'titles']
+const DEFAULT_SCALES = { heading: 100, power: 100, shields: 100, flight: 100, reticle: 100, titles: 100 }
+const DEFAULT_SPEEDS = { heading: 25, power: 25, shields: 25, flight: 25, reticle: 25, titles: 100 }
+const DEFAULT_DELAYS = { heading: 7200, power: 7200, shields: 7200, flight: 7200, reticle: 7200, titles: 3000 }
 const DEFAULT_OFFSETS = {
   heading: { x: 0, y: 0 },
   power: { x: 0, y: 0 },
   shields: { x: 0, y: 0 },
   flight: { x: 0, y: 0 },
+  reticle: { x: 0, y: 0 },
   titles: { x: 0, y: 0 },
 }
 
@@ -42,8 +43,10 @@ const valid = {
   sound: v => typeof v === 'boolean',
   volume: v => Number.isInteger(v) && v >= 0 && v <= 100,
   flightHud: v => typeof v === 'boolean',
+  tacticalRing: v => typeof v === 'boolean',
   hideAll: v => typeof v === 'boolean',
   flightAlign: v => v === 'right' || v === 'center',
+  titleStyle: v => v === 'rogue' || v === 'big-title',
   autoFadeIdle: v => typeof v === 'boolean',
   hudColor: v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v),
   widgetScales: v => isWidgetMap(v, 60, 160),
@@ -70,8 +73,10 @@ function preferences(folder) {
     sound: true,
     volume: 35,
     flightHud: true,
+    tacticalRing: true,
     hideAll: false,
     flightAlign: 'right',
+    titleStyle: 'rogue',
     autoFadeIdle: false,
     hudColor: '#b8b8b8',
     widgetScales: clonePrefValue(DEFAULT_SCALES),
@@ -100,6 +105,18 @@ function preferences(folder) {
     const { min, max, step } = titleOptions.cooldownSeconds
     if (Number.isInteger(seconds) && seconds >= min && seconds <= max) {
       saved.cooldownSeconds = Math.round(seconds / step) * step
+    }
+    if (saved?.widgetScales && typeof saved.widgetScales === 'object') {
+      saved.widgetScales = { ...clonePrefValue(DEFAULT_SCALES), ...saved.widgetScales }
+    }
+    if (saved?.widgetSpeeds && typeof saved.widgetSpeeds === 'object') {
+      saved.widgetSpeeds = { ...clonePrefValue(DEFAULT_SPEEDS), ...saved.widgetSpeeds }
+    }
+    if (saved?.widgetDelays && typeof saved.widgetDelays === 'object') {
+      saved.widgetDelays = { ...clonePrefValue(DEFAULT_DELAYS), ...saved.widgetDelays }
+    }
+    if (saved?.widgetOffsets && typeof saved.widgetOffsets === 'object') {
+      saved.widgetOffsets = { ...clonePrefValue(DEFAULT_OFFSETS), ...saved.widgetOffsets }
     }
     for (const [key, accepts] of Object.entries(valid)) {
       if (accepts(saved?.[key])) value[key] = clonePrefValue(saved[key])

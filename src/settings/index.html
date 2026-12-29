@@ -78,6 +78,10 @@
           <span>Flight Systems HUD</span>
         </label>
         <label class="toggle-pill">
+          <input type="checkbox" id="tacticalRing">
+          <span>Tactical Ring</span>
+        </label>
+        <label class="toggle-pill">
           <input type="checkbox" id="autoFadeIdle">
           <span>Auto-Fade (10s Idle)</span>
         </label>
@@ -101,6 +105,17 @@
         </div>
         <input type="color" id="vfxColor1" class="color-input" value="#ffd35b" title="Glitch Color 1 (Left Split)">
         <input type="color" id="vfxColor2" class="color-input" value="#ff851a" title="Glitch Color 2 (Right Split &amp; Scanlines)">
+      </div>
+      <div class="slider-grid compact-grid" style="margin-top:10px;">
+        <label for="reticleOffsetX" class="row-label">Ring Offset X</label>
+        <input type="range" id="reticleOffsetX" min="-600" max="600" step="2" value="0">
+        <output id="reticleOffsetXValue" class="mono-val">0px</output>
+        <button type="button" class="mini-btn" id="reticleOffsetXReset" title="Reset Ring X offset">↺</button>
+
+        <label for="reticleOffsetY" class="row-label">Ring Offset Y</label>
+        <input type="range" id="reticleOffsetY" min="-600" max="600" step="2" value="0">
+        <output id="reticleOffsetYValue" class="mono-val">0px</output>
+        <button type="button" class="mini-btn" id="reticleOffsetYReset" title="Reset Ring Y offset">↺</button>
       </div>
       <div class="hotkey-row">
         <span class="row-label">Toggle Overlay Hotkey</span>
@@ -136,6 +151,7 @@
           <option value="power">Power Panel</option>
           <option value="shields">Shields &amp; Ship</option>
           <option value="heading">Heading</option>
+          <option value="reticle">Tactical Ring</option>
           <option value="titles">Arrival Title</option>
         </select>
       </div>
@@ -221,6 +237,10 @@
       </div>
 
       <div class="controls-row" style="margin-bottom:8px;flex-wrap:wrap;">
+        <div class="seg-group" id="titleStyle" role="group">
+          <button type="button" class="seg-btn" data-value="rogue">Rogue One</button>
+          <button type="button" class="seg-btn" data-value="big-title">Star Big Title</button>
+        </div>
         <label class="toggle-pill">
           <input type="checkbox" id="titleVfx">
           <span>Title Glitch VFX</span>

@@ -22,6 +22,23 @@
     <div class="hud-heading hud-widget" data-widget="heading">
       <div class="hud-heading-val" id="hudHeading">000°</div>
     </div>
+    <div class="hud-reticle hud-widget" id="hudReticle" data-widget="reticle">
+      <svg viewBox="-95 -95 190 190" class="hud-reticle-svg" aria-hidden="true">
+        <circle id="reticleOuter" class="reticle-outer" cx="0" cy="0" r="46" />
+        <path id="reticleInner" class="reticle-inner" d="M 21 0 A 21 21 0 1 0 -21 0 A 21 21 0 1 0 21 0" />
+        <g id="reticleCross" class="reticle-cross">
+          <line id="rcL" x1="-12" y1="0" x2="-5" y2="0" />
+          <line id="rcR" x1="5" y1="0" x2="12" y2="0" />
+          <line id="rcT" x1="0" y1="-12" x2="0" y2="-5" />
+          <line id="rcB" x1="0" y1="5" x2="0" y2="12" />
+        </g>
+        <g id="reticleChevron" transform="rotate(0)" style="display:none">
+          <path id="reticleChevronPath" class="reticle-chevron" d="M 48 -6 L 58 0 L 48 6" />
+        </g>
+        <circle id="reticleLead" class="reticle-lead" cx="0" cy="0" r="3.4" />
+      </svg>
+      <div class="reticle-status" id="reticleStatus">SCM · GIMBAL LOCK</div>
+    </div>
     <div class="hud-power-panel hud-widget" id="hudPowerPanel" data-widget="power">
       <div class="hud-power-list" id="hudPowerList"></div>
     </div>
@@ -91,14 +108,24 @@
     vsi: hud.querySelector('#hudVsi'), h2Val: hud.querySelector('#hudH2Val'), qtVal: hud.querySelector('#hudQtVal'), bstVal: hud.querySelector('#hudBstVal'),
     flagCoupled: hud.querySelector('#flagCoupled'), flagCruise: hud.querySelector('#flagCruise'),
     flagGSafe: hud.querySelector('#flagGSafe'), flagGear: hud.querySelector('#flagGear'), flagVtol: hud.querySelector('#flagVtol'),
+    reticleWrap: hud.querySelector('#hudReticle'),
+    reticleOuter: hud.querySelector('#reticleOuter'),
+    reticleInner: hud.querySelector('#reticleInner'),
+    rcL: hud.querySelector('#rcL'), rcR: hud.querySelector('#rcR'), rcT: hud.querySelector('#rcT'), rcB: hud.querySelector('#rcB'),
+    reticleChevron: hud.querySelector('#reticleChevron'),
+    reticleChevronPath: hud.querySelector('#reticleChevronPath'),
+    reticleLead: hud.querySelector('#reticleLead'),
+    reticleStatus: hud.querySelector('#reticleStatus'),
   }
 
   const SVG_NS = els.shieldArcs.namespaceURI
   let activeShipKey = '', ship3d = null, flightHudEnabled = true, inQuantumTravel = false, currentHudColor = null
   let autoFadeEnabled = false, idleFaded = false, idleTimer = null, lastSignificantSig = '', wasVisible = false
   let printToken = 0, printTimers = [], isPrinting = false
-  const widgetPrintSpeed = { heading: 25, power: 25, shields: 25, flight: 25 }
-  const widgetPrintDelay = { heading: 7200, power: 7200, shields: 7200, flight: 7200 }
+  const widgetPrintSpeed = { heading: 25, power: 25, shields: 25, flight: 25, reticle: 25 }
+  const widgetPrintDelay = { heading: 7200, power: 7200, shields: 7200, flight: 7200, reticle: 7200 }
+  let tacticalRingEnabled = true
+  let prevHdgDeg = null, prevHdgMs = 0, smoothYawRate = 0, smoothDx = 0, smoothDy = 0
 
   function setLiveText(el, text) {
     if (!el) return
@@ -289,6 +316,7 @@
   }
 
   window.titles?.onFlightHudVisible?.(v => { flightHudEnabled = Boolean(v); syncHudVisibility(!hud.hidden) })
+  window.titles?.onTacticalRingVisible?.(v => { tacticalRingEnabled = Boolean(v); els.reticleWrap?.classList.toggle('reticle-hidden', !tacticalRingEnabled) })
   window.titles?.onAutoFadeIdle?.(enabled => {
     autoFadeEnabled = Boolean(enabled)
     if (!autoFadeEnabled) {
@@ -432,6 +460,75 @@
     return `${vehicle.name || vehicle.class_name || ''}|${mode}|${flags}|${shld}|${faces}|${hull}|${pwr}`
   }
 
+  function buildInnerRingPath(r, locked) {
+    if (locked) return `M ${r} 0 A ${r} ${r} 0 1 0 ${-r} 0 A ${r} ${r} 0 1 0 ${r} 0`
+    const segs = []
+    for (let i = 0; i < 4; i++) {
+      const a0 = i * (Math.PI / 2) + 0.25
+      const a1 = a0 + Math.PI / 2 - 0.5
+      segs.push(`M ${(Math.cos(a0) * r).toFixed(1)} ${(Math.sin(a0) * r).toFixed(1)} A ${r} ${r} 0 0 1 ${(Math.cos(a1) * r).toFixed(1)} ${(Math.sin(a1) * r).toFixed(1)}`)
+    }
+    return segs.join(' ')
+  }
+
+  function renderTacticalRing(fl, mode, ffb, weapons) {
+    if (!els.reticleWrap) return
+    els.reticleWrap.classList.toggle('reticle-hidden', !tacticalRingEnabled)
+    if (!tacticalRingEnabled) return
+    const now = performance.now()
+    const hdg = typeof fl.heading === 'number' ? fl.heading : null
+    if (hdg !== null) {
+      if (prevHdgDeg !== null && prevHdgMs > 0) {
+        const dt = Math.max(0.016, Math.min(0.5, (now - prevHdgMs) / 1000))
+        let diff = hdg - prevHdgDeg
+        if (diff > 180) diff -= 360
+        if (diff < -180) diff += 360
+        const instYaw = Math.max(-60, Math.min(60, diff / dt))
+        smoothYawRate = smoothYawRate * 0.72 + instYaw * 0.28
+      }
+      prevHdgDeg = hdg
+      prevHdgMs = now
+    }
+    const spd = typeof fl.speed === 'number' ? fl.speed : 0
+    const vsi = typeof fl.vsi === 'number' ? fl.vsi : 0
+    const ratio = spd > 5 ? Math.max(-0.98, Math.min(0.98, vsi / spd)) : 0
+    const gammaDeg = Math.asin(ratio) * (180 / Math.PI)
+    const targetDx = Math.max(-52, Math.min(52, smoothYawRate * 1.15))
+    const targetDy = Math.max(-44, Math.min(44, -gammaDeg * 1.1))
+    smoothDx = smoothDx * 0.75 + targetDx * 0.25
+    smoothDy = smoothDy * 0.75 + targetDy * 0.25
+    const angLoad = Math.max(0, Math.min(1, Number(ffb?.angular) || Math.min(1, Math.abs(smoothYawRate) / 45)))
+    const linLoad = Math.max(0, Math.min(1, Number(ffb?.linear) || Math.min(1, spd / 450)))
+    const recoil = Math.max(0, Math.min(1, Number(ffb?.gunfire) || 0)) * 5.5
+    const ringR = 44 + angLoad * 9 + linLoad * 7 + recoil * 0.8
+    els.reticleOuter.setAttribute('r', ringR.toFixed(1))
+    const locked = weapons ? Boolean(weapons.gimbals_locked) : true
+    const innerR = locked ? 21 : 26
+    els.reticleInner.setAttribute('d', buildInnerRingPath(innerR, locked))
+    els.reticleInner.setAttribute('class', 'reticle-inner' + (mode === 'NAV' ? ' mode-nav' : mode === 'STEALTH' ? ' mode-stealth' : ''))
+    const g = (5 + recoil * 0.5).toFixed(1)
+    const a = (12 + recoil * 0.6).toFixed(1)
+    els.rcL.setAttribute('x1', '-' + a); els.rcL.setAttribute('x2', '-' + g)
+    els.rcR.setAttribute('x1', g); els.rcR.setAttribute('x2', a)
+    els.rcT.setAttribute('y1', '-' + a); els.rcT.setAttribute('y2', '-' + g)
+    els.rcB.setAttribute('y1', g); els.rcB.setAttribute('y2', a)
+    const mag = Math.hypot(smoothDx, smoothDy)
+    const angRad = Math.atan2(smoothDy, smoothDx)
+    if (mag > 3.5) {
+      els.reticleChevron.style.display = ''
+      els.reticleChevron.setAttribute('transform', `rotate(${(angRad * 180 / Math.PI).toFixed(1)})`)
+      const c0 = (ringR + 2).toFixed(1)
+      const c1 = (ringR + 11).toFixed(1)
+      els.reticleChevronPath.setAttribute('d', `M ${c0} -5.5 L ${c1} 0 L ${c0} 5.5`)
+    } else {
+      els.reticleChevron.style.display = 'none'
+    }
+    const leadMag = Math.min(ringR - 6, mag * 0.72)
+    els.reticleLead.setAttribute('cx', (Math.cos(angRad) * leadMag).toFixed(1))
+    els.reticleLead.setAttribute('cy', (Math.sin(angRad) * leadMag).toFixed(1))
+    setLiveText(els.reticleStatus, `${mode} · ${locked ? 'GIMBAL LOCK' : 'AUTO GIMBAL'}`)
+  }
+
   window.telemetry.onFrame(frame => {
     const seated = !frame?.locomotion || frame.locomotion === 'ACTOR_LOCOMOTION_STATE_SEATED'
     const vehicle = frame?.vehicle
@@ -467,6 +564,7 @@
     if (ship3d) ship3d.updateMotion(fl)
     renderShields(vehicle.shields, vehicle.health)
     renderPower(vehicle.power, vehicle.annunciators, vehicle.power_pips)
+    renderTacticalRing(fl, mode, frame?.force_feedback, frame?.weapons)
     syncHudVisibility(true)
     const sig = buildSignificantSignature(vehicle, fl, mode)
     if (lastSignificantSig && sig !== lastSignificantSig) wakeFromSignificantChange()

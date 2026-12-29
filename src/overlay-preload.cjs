@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('titles', {
   onPreview: callback => ipcRenderer.on('preview-sound', () => callback()),
   onHideAll: callback => ipcRenderer.on('hide-all', (_, hidden) => callback(Boolean(hidden))),
   onFlightHudVisible: callback => ipcRenderer.on('flight-hud-visible', (_, visible) => callback(Boolean(visible))),
+  onTacticalRingVisible: callback => ipcRenderer.on('tactical-ring-visible', (_, visible) => callback(Boolean(visible))),
   onFlightAlign: callback => ipcRenderer.on('flight-align', (_, align) => callback(align)),
   onAutoFadeIdle: callback => ipcRenderer.on('auto-fade-idle', (_, enabled) => callback(Boolean(enabled))),
   onWidgetStyle: callback => ipcRenderer.on('widget-style', (_, style) => callback(style)),

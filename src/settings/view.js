@@ -1,7 +1,7 @@
 import titleOptions from '../title-options.cjs'
 
-const HUD_WIDGET_KEYS = ['heading', 'power', 'shields', 'flight']
-const ALL_WIDGET_KEYS = ['heading', 'power', 'shields', 'flight', 'titles']
+const HUD_WIDGET_KEYS = ['heading', 'power', 'shields', 'flight', 'reticle']
+const ALL_WIDGET_KEYS = ['heading', 'power', 'shields', 'flight', 'reticle', 'titles']
 
 const statusLabels = {
   idle: 'Disconnected',
@@ -121,6 +121,17 @@ function syncWidgetSlidersFromState() {
   $('titleDelay').value = titleDelayMs
   $('titleDelayValue').value = fmtSec(titleDelayMs)
   $('titleDelayReset').disabled = titleDelayMs === 3000
+
+  const rx = current.widgetOffsets?.reticle?.x ?? 0
+  const ry = current.widgetOffsets?.reticle?.y ?? 0
+  if ($('reticleOffsetX')) {
+    $('reticleOffsetX').value = rx
+    $('reticleOffsetXValue').value = fmtPx(rx)
+    $('reticleOffsetXReset').disabled = rx === 0
+    $('reticleOffsetY').value = ry
+    $('reticleOffsetYValue').value = fmtPx(ry)
+    $('reticleOffsetYReset').disabled = ry === 0
+  }
 }
 
 function updateColorUI(hex) {
@@ -160,8 +171,17 @@ function render(state) {
   for (const btn of $('flightAlign').querySelectorAll('.seg-btn')) {
     btn.classList.toggle('active', btn.dataset.value === state.flightAlign)
   }
+  if ($('titleStyle')) {
+    for (const btn of $('titleStyle').querySelectorAll('.seg-btn')) {
+      btn.classList.toggle('active', btn.dataset.value === (state.titleStyle || 'rogue'))
+    }
+    const isBig = state.titleStyle === 'big-title'
+    $('sample').style.textAlign = isBig ? 'center' : 'left'
+    $('primary').style.letterSpacing = isBig ? '0.14em' : ''
+    $('previewSound').textContent = isBig ? 'Test Sting' : 'Test Tick'
+  }
 
-  for (const key of ['sound', 'hudPreview', 'flightHud', 'autoFadeIdle', 'hudVfx', 'titleVfx', 'titleShowFaction', 'titleShowTime', 'hideAll']) {
+  for (const key of ['sound', 'hudPreview', 'flightHud', 'tacticalRing', 'autoFadeIdle', 'hudVfx', 'titleVfx', 'titleShowFaction', 'titleShowTime', 'hideAll']) {
     $(key).checked = Boolean(state[key])
   }
   $('obsPreviewCheck').checked = Boolean(state.obsPreview)
@@ -192,7 +212,7 @@ function render(state) {
   document.querySelector('main').hidden = false
 }
 
-for (const key of ['sound', 'flightHud', 'autoFadeIdle', 'hudVfx', 'titleVfx', 'titleShowFaction', 'titleShowTime', 'hideAll']) {
+for (const key of ['sound', 'flightHud', 'tacticalRing', 'autoFadeIdle', 'hudVfx', 'titleVfx', 'titleShowFaction', 'titleShowTime', 'hideAll']) {
   $(key).addEventListener('change', () => api.change(key, $(key).checked))
 }
 $('hudPreview').addEventListener('change', () => api.setHudPreview($('hudPreview').checked))
@@ -290,6 +310,43 @@ $('widgetOffsetXReset').onclick = () => handleOffsetCommit('x', 0)
 $('widgetOffsetY').addEventListener('input', () => handleOffsetInput('y'))
 $('widgetOffsetY').addEventListener('change', () => handleOffsetCommit('y'))
 $('widgetOffsetYReset').onclick = () => handleOffsetCommit('y', 0)
+
+function handleReticleOffsetInput(axis) {
+  const slider = axis === 'x' ? $('reticleOffsetX') : $('reticleOffsetY')
+  const out = axis === 'x' ? $('reticleOffsetXValue') : $('reticleOffsetYValue')
+  const rst = axis === 'x' ? $('reticleOffsetXReset') : $('reticleOffsetYReset')
+  const val = Number(slider.value)
+  out.value = fmtPx(val)
+  rst.disabled = val === 0
+  if ($('widgetTarget').value === 'reticle') {
+    const wSlider = axis === 'x' ? $('widgetOffsetX') : $('widgetOffsetY')
+    const wOut = axis === 'x' ? $('widgetOffsetXValue') : $('widgetOffsetYValue')
+    const wRst = axis === 'x' ? $('widgetOffsetXReset') : $('widgetOffsetYReset')
+    wSlider.value = val
+    wOut.value = fmtPx(val)
+    wRst.disabled = val === 0
+  }
+  api.adjustWidgetStyle(axis === 'x' ? { widget: 'reticle', offsetX: val } : { widget: 'reticle', offsetY: val })
+}
+
+function handleReticleOffsetCommit(axis, forceVal = null) {
+  const slider = axis === 'x' ? $('reticleOffsetX') : $('reticleOffsetY')
+  const val = forceVal !== null ? forceVal : Number(slider.value)
+  const next = {}
+  for (const k of ALL_WIDGET_KEYS) {
+    next[k] = { x: current.widgetOffsets?.[k]?.x ?? 0, y: current.widgetOffsets?.[k]?.y ?? 0 }
+  }
+  next.reticle[axis] = val
+  api.adjustWidgetStyle(axis === 'x' ? { widget: 'reticle', offsetX: val } : { widget: 'reticle', offsetY: val })
+  api.change('widgetOffsets', next)
+}
+
+$('reticleOffsetX')?.addEventListener('input', () => handleReticleOffsetInput('x'))
+$('reticleOffsetX')?.addEventListener('change', () => handleReticleOffsetCommit('x'))
+if ($('reticleOffsetXReset')) $('reticleOffsetXReset').onclick = () => handleReticleOffsetCommit('x', 0)
+$('reticleOffsetY')?.addEventListener('input', () => handleReticleOffsetInput('y'))
+$('reticleOffsetY')?.addEventListener('change', () => handleReticleOffsetCommit('y'))
+if ($('reticleOffsetYReset')) $('reticleOffsetYReset').onclick = () => handleReticleOffsetCommit('y', 0)
 
 // Print Speed (HUD widgets only — Arrival Title has its own Title Speed slider)
 $('widgetSpeed').addEventListener('input', () => {
@@ -435,6 +492,11 @@ $('previewSound').onclick = () => api.previewSound()
 
 for (const btn of $('flightAlign').querySelectorAll('.seg-btn')) {
   btn.onclick = () => api.change('flightAlign', btn.dataset.value)
+}
+if ($('titleStyle')) {
+  for (const btn of $('titleStyle').querySelectorAll('.seg-btn')) {
+    btn.onclick = () => api.change('titleStyle', btn.dataset.value)
+  }
 }
 
 function mask() { $('secret').type = 'password' }

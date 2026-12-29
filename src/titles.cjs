@@ -5,49 +5,31 @@ const EXIT_TIMEOUT_MS = 30000
 const EXIT_SPEED = 500
 const clean = value => (value || '').trim().replace(/\s+/g, ' ')
 const isSystem = id => /SolarSystem$/i.test(id)
-const isSystemName = name => /\bSYSTEM$/i.test(clean(name))
-const isSystemPlace = place => !!place && (isSystem(place.id || '') || isSystemName(place.display_name))
 const isGateway = place => /^RR_JP_/i.test(place.id) || /\bGateway$/i.test(clean(place.display_name))
+const isOrbitalMarker = place => Boolean(place && (/^OM[-_\s]?[1-6]\b/i.test(clean(place.display_name)) || /\bOM[-_]?[1-6]\b/i.test(place.id || '') || /Orbital\s*Marker/i.test(clean(place.display_name))))
 
-function resolveName(place, language = 'en') {
+function titleText(place, language = 'both', hierarchy = null) {
   const entry = Object.hasOwn(locations, place.id) ? locations[place.id] : null
   const primary = entry ? (language === 'zh' ? entry.zh : entry.en) : place.display_name
-  return { name: clean(primary).toUpperCase(), entry }
-}
-
-function buildSubtitleSegments(place, hierarchy, language = 'en') {
-  if (!Array.isArray(hierarchy) || hierarchy.length < 2) return []
-  const leafIndex = hierarchy.findLastIndex(p => p.id === place.id)
-  const ancestors = (leafIndex > 0 ? hierarchy.slice(0, leafIndex) : hierarchy.slice(0, -1))
-    .map(p => ({ id: p.id, name: resolveName(p, language).name }))
-    .filter(p => p.name)
-
-  // Identify any star-system entry (e.g. "STANTON SYSTEM") so we can strip redundant star names ("STANTON").
-  const systemNames = ancestors
-    .filter(p => isSystem(p.id || '') || isSystemName(p.name))
-    .map(p => p.name)
-
-  const filtered = ancestors.filter(p => {
-    if (isSystem(p.id || '') || isSystemName(p.name)) return true
-    const isRedundantStar = /Star$/i.test(p.id || '') ||
-      systemNames.some(sys => sys === p.name + ' SYSTEM' || sys.startsWith(p.name + ' '))
-    return !isRedundantStar
-  })
-
-  // Order from nearest parent up to star system (e.g. "ARCCORP | STANTON SYSTEM").
-  return filtered.reverse().map(p => p.name)
-}
-
-function titleText(place, language = 'en', hierarchy = null) {
-  const { name, entry } = resolveName(place, language)
-  const segments = buildSubtitleSegments(place, hierarchy, language)
-  const fallbackSubtitle = !segments.length && entry && language === 'both' ? clean(entry.zh) : ''
-  return {
-    title: name,
-    subtitle: segments.length ? segments.join(' | ') : fallbackSubtitle,
-    segments,
+  let subtitle = entry && language === 'both' ? clean(entry.zh) : ''
+  let segments
+  if (isOrbitalMarker(place) && Array.isArray(hierarchy) && hierarchy.length) {
+    const ctx = hierarchy
+      .filter(h => h && clean(h.display_name) && !/Star$/i.test(h.id || ''))
+      .map(h => clean(h.display_name).toUpperCase())
+      .reverse()
+    if (ctx.length) {
+      subtitle = ctx.join(' | ')
+      segments = ctx
+    }
+  }
+  const out = {
+    title: clean(primary).toUpperCase(),
+    subtitle,
     key: entry?.key ?? null,
   }
+  if (segments) out.segments = segments
+  return out
 }
 
 class ArrivalDetector {
@@ -61,7 +43,6 @@ class ArrivalDetector {
   }
 
   announce(place, now) {
-    if (isSystemPlace(place)) return
     if (this.coolingDown(place.id, now)) return
     this.recent.set(place.id, now)
     return place
@@ -110,7 +91,7 @@ class ArrivalDetector {
     if (frame.game !== 'GAME_STATE_IN_GAME' || frame.availability === 'NO_ACTOR' ||
         frame.game_events?.some(k => /_ACTOR_(DEAD|RESPAWN|SPAWN)$/.test(k))) {
       this.current = null
-      this.jump = this.exit = null
+      this.jump = this.exit = this.qtOm = null
       return
     }
     const path = frame.hierarchy
@@ -126,7 +107,14 @@ class ArrivalDetector {
       return this.trackExit(frame, ids, now, announce)
     }
     this.jump = null
+    if (frame.quantum === 'QUANTUM_TRAVEL_STATE_TRAVELING' && isOrbitalMarker(frame.destination) && clean(frame.destination.display_name)) {
+      this.qtOm = {
+        place: { id: frame.destination.id, display_name: clean(frame.destination.display_name) },
+        remaining: typeof frame.remaining_distance_m === 'number' ? frame.remaining_distance_m : null,
+      }
+    }
     if (!this.current || frame.menu) {
+      if (frame.menu) this.qtOm = null
       this.current = ids
       if (!this.atExit(path)) this.exit = null
       return
@@ -134,8 +122,15 @@ class ArrivalDetector {
     const place = path.at(-1)
     if (!clean(place.display_name)) return
     const samePrefix = ids.every((x, i) => x === this.current[i])
+    const checkOmExit = () => {
+      if (!this.qtOm || frame.quantum === 'QUANTUM_TRAVEL_STATE_TRAVELING') return
+      const om = this.qtOm
+      this.qtOm = null
+      const finished = frame.quantum === 'QUANTUM_TRAVEL_STATE_COOLDOWN' || om.remaining === null || om.remaining <= 150000
+      if (finished && announce) return this.announce(om.place, now)
+    }
     if (samePrefix && ids.length === this.current.length) {
-      if (!deferred) return
+      if (!deferred) return checkOmExit()
     } else {
       // Even in quantum, stable retreats change the baseline for the next arrival.
       const key = JSON.stringify(ids)
@@ -150,15 +145,16 @@ class ArrivalDetector {
         return
       }
       this.exit = null
-      if (samePrefix) return
+      if (samePrefix) return checkOmExit()
     }
     // A destination can already be stable before the drive reports arrival.
     if (frame.quantum === 'QUANTUM_TRAVEL_STATE_TRAVELING') {
       this.deferred = true
       return
     }
+    this.qtOm = null
     if (announce) return this.announce(place, now)
   }
 }
 
-module.exports = { ArrivalDetector, titleText, buildSubtitleSegments, isSystemPlace }
+module.exports = { ArrivalDetector, titleText }
